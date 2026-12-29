@@ -92,20 +92,22 @@
 
   // ---------- Sumo ----------
   function sumo(game, p, ai) {
-    const c = p.car, map = game.map, R = K.sumoRadius(game.elapsed), speed = hyp(c.vx, c.vy), out = c.x * c.vx + c.y * c.vy > 0;
+    // Hesap güvenli alanın ortasına göre yapılır; Kayan'da biraz sonraki orta alınır
+    const map = game.map, orta = K.sumoMerkez(map, game.elapsed + 1), X = orta.x, Y = orta.y, yerel = o => ({ x: o.x - X, y: o.y - Y, a: o.a, vx: o.vx, vy: o.vy });
+    const c = yerel(p.car), R = K.sumoRadius(game.elapsed), speed = hyp(c.vx, c.vy), out = c.x * c.vx + c.y * c.vy > 0;
     const nx = c.x + c.vx * 0.5, ny = c.y + c.vy * 0.5, edge = hyp(nx, ny), hole = (map.hole || 0) * R, at = Math.atan2(c.y, c.x);
     // Halkada güvenli yer orta çizgi: oraya gidiş yönünde biraz ileriden katılır
     const ring = t => [Math.cos(t) * (R + hole) / 2, Math.sin(t) * (R + hole) / 2];
     const home = hole ? ring(at + (c.x * Math.sin(c.a) - c.y * Math.cos(c.a) < 0 ? -0.6 : 0.6)) : [0, 0];
-    const inside = hole && edge < hole + 34, soon = !K.sumoFloor(map, c.x, c.y, game.elapsed + 1.4) || !K.sumoFloor(map, nx, ny, game.elapsed + 0.9);
+    const inside = hole && edge < hole + 34, soon = !K.sumoFloor(map, c.x + X, c.y + Y, game.elapsed + 1.4) || !K.sumoFloor(map, nx + X, ny + Y, game.elapsed + 0.9);
     if (edge > R - 34 || inside || soon) {   // bu hızla düşecek: güvenli yere dön, boşluğa gidiyorsa frene bas
       const a = aim(c, home[0], home[1]);
       return [clamp(a * 3, -1, 1), (inside ? !out : out) && Math.abs(a) > 0.5 && speed > 70 ? -1 : 1];
     }
     let foe = null, d = 1e9;
     for (const o of game.players.values()) if (o !== p && o.car && !o.car.fall && !o.car.out) {
-      const m = hyp(o.car.x - c.x, o.car.y - c.y) - hyp(o.car.x, o.car.y) * 0.5;   // kenara yakın olan daha çekici
-      if (m < d) { d = m; foe = o.car; }
+      const q = yerel(o.car), m = hyp(q.x - c.x, q.y - c.y) - hyp(q.x, q.y) * 0.5;   // kenara yakın olan daha çekici
+      if (m < d) { d = m; foe = q; }
     }
     if (!foe) return [clamp(aim(c, 0, 0) * 2, -1, 1), 0.4];
     // Rakibin iç tarafından gelirse darbe onu dışarı atar

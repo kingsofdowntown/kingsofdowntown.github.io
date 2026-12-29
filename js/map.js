@@ -362,7 +362,7 @@
   function makeSumo(seed) {
     const r = rng(seed), R = C.SUMO_R;
     const map = { kind: 'sumo', mode: 'sumo', seed, rects: [], circles: [], bounds: { x: -R, y: -R, w: 2 * R, h: 2 * R } };
-    map.ad = ['Yuvarlak', 'Halka', 'Parçalı'][(seed >>> 3) % 3];
+    map.ad = K.HARITALAR.sumo[(seed >>> 3) % K.HARITALAR.sumo.length];
     map.hole = map.ad === 'Halka' ? C.SUMO_HOLE : 0;
     map.segments = [];
     if (map.ad === 'Parçalı') {
@@ -370,8 +370,12 @@
       for (let i = 7; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [sira[i], sira[j]] = [sira[j], sira[i]]; }
       map.segments = sira.map((n, i) => ({ a0: i * Math.PI / 4, a1: (i + 1) * Math.PI / 4, dropAt: C.SUMO_DROP + n * C.SUMO_DROP_STEP }));
     }
+    if (map.ad === 'Kayan') { // üç evre: her birinde alan başka yöne kayar
+      let a = r() * Math.PI * 2;
+      map.kay = [0, 1, 2].map(() => { a += 1.4 + r() * 1.6; return { x: Math.cos(a) * C.SUMO_KAY, y: Math.sin(a) * C.SUMO_KAY }; });
+    }
     // Yarısında ortadan geçen iki top var
-    if (!map.hole && r() < 0.5) for (let i = 0; i < 2; i++) {
+    if (!map.hole && !map.kay && r() < 0.5) for (let i = 0; i < 2; i++) {
       map.circles.push({ tip: 'top', x: 0, y: i ? R * 0.18 : -R * 0.18, r: 30, amp: R * 0.44, ax: 1, ay: 0, hiz: 0.8 + r() * 0.3, faz: i * Math.PI });
     }
     return map;

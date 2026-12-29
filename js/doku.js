@@ -25,8 +25,8 @@
         this.foto[ad] = { value: bos };
         yukle(ad, t => { t.wrapS = t.wrapT = T.RepeatWrapping; t.encoding = T.sRGBEncoding; t.anisotropy = Math.min(8, gl.capabilities.getMaxAnisotropy()); this.foto[ad].value = t; });
       }
-      this.gok = this.yedekGok();
-      yukle('gokyuzu', t => { t.encoding = T.sRGBEncoding; t.wrapS = T.RepeatWrapping; this.gok = t; degisti(); });
+      this.gok = this.yedekGok(); this.gokU = { value: this.gok };
+      yukle('gokyuzu', t => { t.encoding = T.sRGBEncoding; t.wrapS = T.RepeatWrapping; this.gok = this.gokU.value = t; degisti(); });
       this.yuklendi = Promise.all(isler);
     }
 
@@ -56,16 +56,23 @@
     yuzey(ad, opt, sat) {
       const m = new T.MeshLambertMaterial(opt), ort = new T.Color(FOTO[ad][0]), pencere = !!(opt && opt.map);
       m.onBeforeCompile = s => {
-        s.uniforms.uFoto = this.foto[ad]; s.uniforms.uOrt = { value: ort }; s.uniforms.uBoy = { value: 1 / FOTO[ad][1] }; s.uniforms.uSat = { value: sat === undefined ? 0.5 : sat };
+        s.uniforms.uFoto = this.foto[ad]; s.uniforms.uOrt = { value: ort }; s.uniforms.uBoy = { value: 1 / FOTO[ad][1] }; s.uniforms.uSat = { value: sat === undefined ? 0.5 : sat }; if (pencere) s.uniforms.uGok = this.gokU;
         s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vYer; varying vec3 vYon;')
           .replace('#include <begin_vertex>', '#include <begin_vertex>\nvec4 yer = vec4(transformed, 1.0); vec3 yn = normal;\n#ifdef USE_INSTANCING\nyer = instanceMatrix * yer; yn = mat3(instanceMatrix) * yn;\n#endif\nvYer = (modelMatrix * yer).xyz; vYon = mat3(modelMatrix) * yn;');
         const foto = 'vec3 yn = abs(normalize(vYon)); vec2 yuv = yn.y > 0.6 ? vYer.xz : yn.x > yn.z ? vYer.zy : vYer.xy;\nvec3 ft = texture2D(uFoto, yuv * uBoy).rgb;\n' +
           // Aynı fotoğrafın büyük boyu üst üste binince karo tekrarı belli olmaz
           'ft *= mix(0.8, 1.2, clamp(dot(texture2D(uFoto, yuv * uBoy * 0.13).rgb, vec3(0.333)) / dot(uOrt, vec3(0.333)) * 0.5, 0.0, 1.0));\n' +
           'float fl = dot(ft, vec3(0.3, 0.6, 0.1)) / dot(uOrt, vec3(0.3, 0.6, 0.1)); ft = clamp(mix(vec3(fl), ft / uOrt, uSat), 0.0, 2.2);\n';
-        s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vYer; varying vec3 vYon; uniform sampler2D uFoto; uniform vec3 uOrt; uniform float uBoy; uniform float uSat;')
+        s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vYer; varying vec3 vYon; uniform sampler2D uFoto; uniform vec3 uOrt; uniform float uBoy; uniform float uSat;' + (pencere ? ' uniform sampler2D uGok;' : ''))
           .replace('#include <map_fragment>', pencere ? 'vec4 pen = texture2D(map, vUv);' : '')
-          .replace('#include <color_fragment>', '#include <color_fragment>\n' + foto + 'diffuseColor.rgb *= ft;' + (pencere ? '\ndiffuseColor.rgb = mix(diffuseColor.rgb, pen.rgb, pen.a);' : ''));
+          .replace('#include <color_fragment>', '#include <color_fragment>\n' + foto + 'diffuseColor.rgb *= ft;' + (pencere ? '\ndiffuseColor.rgb *= mix(0.68, 1.0, smoothstep(0.0, 70.0, vYer.y));\ndiffuseColor.rgb = mix(diffuseColor.rgb, pen.rgb, max(pen.a, smoothstep(0.42, 0.58, pen.a)));' : ''));
+        // Cam (yarı saydam işaretli) gökyüzünü yansıtır: tek resim okuması, sıyırarak bakınca güçlenir
+        if (pencere) s.fragmentShader = s.fragmentShader.replace('#include <output_fragment>',
+          'vec3 bk = normalize(vYer - cameraPosition), ns = normalize(vYon), ya = reflect(bk, ns); ya.y = max(ya.y, 0.03);\n' +
+          'float camlik = smoothstep(0.42, 0.56, pen.a) * (1.0 - smoothstep(0.72, 0.92, pen.a)), kir = 1.0 - abs(dot(bk, ns));\n' +
+          'vec2 gu = vec2(atan(ya.z, ya.x) * RECIPROCAL_PI2 + 0.5, asin(clamp(normalize(ya).y, -1.0, 1.0)) * RECIPROCAL_PI + 0.5);\n' +
+          '#if __VERSION__ >= 300\nvec3 gr = textureLod(uGok, gu, 2.0).rgb;\n#else\nvec3 gr = texture2D(uGok, gu).rgb;\n#endif\n' +
+          'outgoingLight = mix(outgoingLight, gr * 0.92, camlik * (0.2 + 0.62 * kir * kir));\n#include <output_fragment>');
       };
       m.customProgramCacheKey = () => 'yuzey' + pencere;
       return m;
@@ -77,9 +84,41 @@
       return t;
     }
 
+    // Saydam yerlerin rengini de doldurur: uzakta küçülen resimde koyu kenar çizgisi oluşmaz
+    doldur(c, renk, tekrar) {
+      const w = c.width, h = c.height, k = c.getContext('2d').getImageData(0, 0, w, h).data, d = new Uint8Array(w * h * 4);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const i = (y * w + x) * 4, j = ((h - 1 - y) * w + x) * 4, a = k[i + 3], bos = a < 12;
+        d[j] = bos ? renk[0] : k[i]; d[j + 1] = bos ? renk[1] : k[i + 1]; d[j + 2] = bos ? renk[2] : k[i + 2]; d[j + 3] = a;
+      }
+      const t = new T.DataTexture(d, w, h); t.encoding = T.sRGBEncoding; t.magFilter = T.LinearFilter; t.minFilter = T.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4;
+      if (tekrar) t.wrapS = t.wrapT = T.RepeatWrapping;
+      t.needsUpdate = true;
+      return t;
+    }
+
+    // Ufku saran şehir: 360 derecelik tek resim. Uzak sıra puslu ve soluk, yakın sıra koyu ve pencereli
+    ufuk() {
+      const W = 4096, H = 256, c = tuval(W, H), g = c.getContext('2d'), r = rastgele(77), PUS = [179, 182, 190];
+      const renk = (k, u) => 'rgb(' + k.map((v, i) => Math.round(v + (PUS[i] - v) * u)).join(',') + ')';
+      const tepe = (u, boy, f) => { g.fillStyle = renk([84, 98, 92], u); g.beginPath(); g.moveTo(0, H); for (let x = 0; x <= W; x += 8) { const q = x / W * 6.283; g.lineTo(x, H - 8 - boy * (0.5 + 0.27 * Math.sin(q * 3 + f) + 0.16 * Math.sin(q * 7 + f * 2) + 0.07 * Math.sin(q * 17 + f * 5))); } g.lineTo(W, H); g.fill(); };
+      tepe(0.86, 74, 1); tepe(0.76, 46, 4);
+      for (const [u, say, en, boy] of [[0.62, 420, 17, 0.75], [0.42, 380, 20, 0.95], [0.2, 340, 25, 1.1]]) for (let i = 0; i < say; i++) {
+        const x = r() * W, merkez = Math.exp(-(((x / W - 0.5) / 0.13) ** 2)) + 0.45 * Math.exp(-(((x / W - 0.12) / 0.06) ** 2)) + 0.12;
+        const w = en * (0.5 + r()), h = Math.min(H - 22, (16 + r() * 34 + r() * r() * 210 * merkez) * boy + 6), kul = r(), y = H - 6 - h, k = [[104, 112, 124], [132, 124, 112], [90, 98, 112], [140, 130, 122]][r() * 4 | 0];
+        const f = g.createLinearGradient(0, y, 0, H); f.addColorStop(0, renk(k, u)); f.addColorStop(1, renk(k, Math.min(0.9, u + 0.26))); g.fillStyle = f;
+        g.fillRect(x, y, w, h + 6); if (kul < 0.3 && h > 60) { g.fillRect(x + w * 0.2, y - 9, w * 0.6, 10); g.fillRect(x + w * 0.47, y - 26, 1.6, 18); }
+        g.fillStyle = renk([228, 226, 214], u + 0.1); g.fillRect(x, y, Math.max(1.5, w * 0.24), h);                    // güneş alan yan
+        g.fillStyle = renk([58, 68, 82], u + 0.12); for (let b = y + 5; b < H - 16; b += 5) g.fillRect(x + w * 0.3, b, w * 0.6, 1.7);
+      }
+      g.globalCompositeOperation = 'source-atop'; const p = g.createLinearGradient(0, H - 44, 0, H); p.addColorStop(0, 'rgba(179,182,190,0)'); p.addColorStop(1, 'rgba(179,182,190,.7)'); g.fillStyle = p; g.fillRect(0, H - 44, W, 44);
+      const t = this.doldur(c, PUS); t.wrapS = T.RepeatWrapping; return t;
+    }
+
     // 4 x 4 pencere. tur 0: ahşap çerçeveli apartman, 1: balkonlu, 2: cam cepheli ofis
     pencere(tur) {
-      const c = tuval(512), g = c.getContext('2d'), r = rastgele(31 + tur * 7), H = 128;
+      const c = tuval(1024), g = c.getContext('2d'), r = rastgele(31 + tur * 7), H = 128; g.scale(2, 2);
+      if (tur < 2) for (let j = 0; j < 4; j++) { g.fillStyle = 'rgba(255,250,240,.2)'; g.fillRect(0, j * H + 3, 512, 3); g.fillStyle = 'rgba(20,16,12,.3)'; g.fillRect(0, j * H + 6, 512, 3); }
       for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
         const [px, py, w, h] = tur === 2 ? [3, 26, 122, 88] : tur === 1 ? [22, 20, 84, 92] : [36, 26, 56, 78], x = i * H + px, y = j * H + py;
         if (tur < 2) {
@@ -92,7 +131,10 @@
         else { const k = r() * 0.25; f.addColorStop(0, k > 0.12 ? '#9fb4c9' : '#7f97b0'); f.addColorStop(0.45, '#4d6072'); f.addColorStop(1, '#1d262e'); }
         g.fillStyle = f; g.fillRect(x, y, w, h);
         if (tur < 2 && r() < 0.5) { g.fillStyle = 'rgba(226,218,200,.75)'; const p = w * (0.12 + r() * 0.16); g.fillRect(x, y, p, h); g.fillRect(x + w - p, y, p, h); }
-        g.fillStyle = 'rgba(255,255,255,.13)'; g.beginPath(); g.moveTo(x + w * 0.2, y); g.lineTo(x + w * 0.5, y); g.lineTo(x + w * 0.15, y + h); g.lineTo(x, y + h); g.lineTo(x, y + h * 0.6); g.fill();
+        if (tur < 2 && r() < 0.3) { g.fillStyle = 'rgba(208,200,182,.9)'; g.fillRect(x, y, w, h * (0.2 + r() * 0.35)); }   // yarım stor
+        g.fillStyle = 'rgba(8,10,14,.5)'; g.fillRect(x, y, w, 5); g.fillRect(x, y, 3, h);
+        g.globalCompositeOperation = 'destination-out'; g.fillStyle = 'rgba(0,0,0,.36)'; g.fillRect(x, y, w, h); g.globalCompositeOperation = 'source-over'; // cam işareti
+        if (tur === 0 && r() < 0.2) { g.fillStyle = 'rgba(15,14,12,.4)'; g.fillRect(x + w * 0.42, y + h + 12, 34, 24); g.fillStyle = '#c3c2bb'; g.fillRect(x + w * 0.38, y + h + 9, 34, 22); g.fillStyle = '#6f716f'; g.beginPath(); g.arc(x + w * 0.38 + 13, y + h + 20, 8, 0, 6.283); g.fill(); }
         g.fillStyle = tur === 2 ? '#4a4f55' : '#ece8de';
         if (tur === 2) { g.fillRect(x + w / 2 - 2, y, 4, h); g.fillRect(x, y + h * 0.3, w, 3); }
         else { g.fillRect(x + w / 2 - 2, y, 4, h); g.fillRect(x, y + h * 0.32, w, 3); }
@@ -101,7 +143,7 @@
           g.fillStyle = '#2e3237'; g.fillRect(x - 13, y + h - 36, w + 26, 4); for (let k = 0; k <= 12; k++) g.fillRect(x - 13 + k * (w + 23) / 12, y + h - 34, 2.4, 34);
         }
       }
-      return this.hazir(c, true);
+      return this.doldur(c, [96, 104, 112], true);
     }
 
     // Zemin kat: vitrin, kapı, tente ve yazısız tabela. 4 dükkân yan yana
@@ -120,14 +162,20 @@
       return this.hazir(c, true);
     }
 
+    // Yaprak kümesi: dallar, altta koyu üstte aydınlık küçük yapraklar, arada boşluk
     yaprak() {
-      const c = tuval(256), g = c.getContext('2d'), r = rastgele(5);
-      for (let i = 0; i < 620; i++) {
-        const a = r() * 6.283, d = Math.sqrt(r()) * 112 * (0.82 + 0.18 * Math.sin(a * 5)), x = 128 + Math.cos(a) * d, y = 128 + Math.sin(a) * d, k = i / 620;
-        g.fillStyle = 'hsl(' + (82 + r() * 28) + ',' + (30 + r() * 18) + '%,' + (15 + k * 22 + r() * 9) + '%)';
-        g.save(); g.translate(x, y); g.rotate(r() * 6.283); g.beginPath(); g.ellipse(0, 0, 9 + r() * 5, 4 + r() * 2.5, 0, 0, 6.283); g.fill(); g.restore();
+      const N = 512, c = tuval(N), g = c.getContext('2d'), r = rastgele(5), kume = [];
+      for (let i = 0; i < 15; i++) { const a = i * 2.39996, d = Math.sqrt((i + 0.4) / 15) * 176; kume.push([N / 2 + Math.cos(a) * d, N / 2 + Math.sin(a) * d, 44 + r() * 26]); }
+      g.strokeStyle = '#4a3d2e'; g.lineCap = 'round';
+      for (const [x, y] of kume) { g.lineWidth = 3.4; g.beginPath(); g.moveTo(N / 2, N * 0.56); g.quadraticCurveTo((x + N / 2) / 2 + (r() - 0.5) * 40, (y + N / 2) / 2 + 14, x, y); g.stroke(); }
+      const say = 2300;
+      for (let i = 0; i < say; i++) {
+        const k = i / say, q = kume[r() * kume.length | 0], a = r() * 6.283, d = Math.sqrt(r()) * q[2], x = q[0] + Math.cos(a) * d, y = q[1] + Math.sin(a) * d * 0.86 - k * 7;
+        const ust = K.clamp01(0.5 - (y - q[1]) / q[2] * 0.42), l = 9 + k * 15 + ust * 13 + r() * 6;
+        g.fillStyle = 'hsl(' + (74 + r() * 24) + ',' + (27 + r() * 16) + '%,' + l + '%)';
+        g.save(); g.translate(x, y); g.rotate(r() * 6.283); g.beginPath(); g.moveTo(-9, 0); g.quadraticCurveTo(0, -5.4 - r() * 1.6, 10, 0); g.quadraticCurveTo(0, 5.4, -9, 0); g.fill(); g.restore();
       }
-      return this.hazir(c);
+      return this.doldur(c, [58, 70, 34]);
     }
 
     // Yumuşak kenarlı temas gölgesi
@@ -153,18 +201,49 @@
     }
   };
 
-  // Ağaç tepesi: yaprak dokulu, dışa bakan kartlar. Işık küre gibi vurur
+  // Ağaç tepesi: beş öbek, her biri dışa bakan yaprak kartlarından. Işık yönü kartın değil öbeğin yönüdür; içi ve altı koyu
   K.agacTepesi = function () {
-    const r = rastgele(17), pos = [], nor = [], uv = [], ix = [];
-    for (let i = 0; i < 22; i++) {
-      const y = 1 - 2 * (i + 0.5) / 22, a = i * 2.39996, k = Math.sqrt(1 - y * y), m = new T.Vector3(Math.cos(a) * k, y, Math.sin(a) * k), n = m.clone();
-      const g = new T.PlaneGeometry(1.15 + r() * 0.3, 1.15 + r() * 0.3).applyMatrix4(new T.Matrix4().lookAt(new T.Vector3(), m.clone().negate().add(new T.Vector3(r() - 0.5, r() - 0.5, r() - 0.5)), new T.Vector3(0, 1, 0.01))).translate(m.x * 0.52, m.y * 0.52, m.z * 0.52);
+    const r = rastgele(17), pos = [], nor = [], uv = [], ren = [], ix = [], V = (x, y, z) => new T.Vector3(x, y, z);
+    const obek = [[0, 0.3, 0, 0.44, 9], [0.36, 0.02, 0.12, 0.36, 7], [-0.3, 0.05, 0.26, 0.37, 7], [-0.1, -0.02, -0.37, 0.36, 7], [0.18, -0.2, -0.12, 0.34, 5]];
+    for (const [ox, oy, oz, or, say] of obek) for (let i = 0; i < say; i++) {
+      const y = 1 - 1.7 * (i + 0.5) / say, a = i * 2.39996 + ox * 9, k = Math.sqrt(Math.max(0, 1 - y * y)), m = V(Math.cos(a) * k, y, Math.sin(a) * k), boy = or * (1.75 + r() * 0.4);
+      const g = new T.PlaneGeometry(boy, boy).rotateZ(r() * 6.283).applyMatrix4(new T.Matrix4().lookAt(V(0, 0, 0), m.clone().negate().add(V(r() - 0.5, r() - 0.5, r() - 0.5)), V(0, 1, 0.01))).translate(ox + m.x * or * 0.5, oy + m.y * or * 0.5, oz + m.z * or * 0.5);
       const o = pos.length / 3, p = g.attributes.position, u = g.attributes.uv;
-      for (let q = 0; q < 4; q++) { pos.push(p.getX(q), p.getY(q), p.getZ(q)); const v = new T.Vector3(p.getX(q), p.getY(q) + 0.25, p.getZ(q)).normalize().lerp(n, 0.4).normalize(); nor.push(v.x, v.y, v.z); uv.push(u.getX(q), u.getY(q)); }
+      for (let q = 0; q < 4; q++) {
+        const P = V(p.getX(q), p.getY(q), p.getZ(q)), n = P.clone().add(V(0, 0.2, 0)).normalize().lerp(P.clone().sub(V(ox, oy, oz)).normalize(), 0.45).normalize(), t = 0.5 + 0.5 * K.clamp01(P.length() * 0.9 + P.y * 0.7);
+        pos.push(P.x, P.y, P.z); nor.push(n.x, n.y, n.z); uv.push(u.getX(q), u.getY(q)); ren.push(t, t, t);
+      }
       ix.push(o, o + 2, o + 1, o + 2, o + 3, o + 1);
     }
     const g = new T.BufferGeometry();
-    g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setIndex(ix);
+    g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new T.Float32BufferAttribute(ren, 3)); g.setIndex(ix);
+    return g;
+  };
+
+  // Yaprak malzemesi: iki yüzü aynı ışığı alır, rüzgârda hafifçe sallanır
+  K.yaprakMalzeme = function (map, zaman) {
+    const m = new T.MeshLambertMaterial({ map, alphaTest: 0.42, side: T.DoubleSide, vertexColors: true });
+    m.onBeforeCompile = s => {
+      s.uniforms.uZaman = zaman;
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uZaman;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING\nfloat fz = uZaman * 1.3 + instanceMatrix[3].x * 0.013 + instanceMatrix[3].z * 0.017; transformed.xz += vec2(sin(fz + position.y * 3.0), cos(fz * 0.8 + position.x * 4.0)) * 0.018;\n#endif');
+      s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 geometryNormal = normal;');
+    };
+    m.customProgramCacheKey = () => 'yaprak';
+    return m;
+  };
+
+  // Gövde: yukarı incelir, üstte üç dala ayrılır. Kutu boyu 1, taban yarıçapı 1
+  K.agacGovdesi = function () {
+    const pos = [], nor = [], ix = [], N = 6;
+    const boru = (a, b, ra, rb) => { // a, b: [x, y, z]
+      const o = pos.length / 3;
+      for (const [p, q] of [[a, ra], [b, rb]]) for (let i = 0; i < N; i++) { const f = i / N * 6.283, c = Math.cos(f), s = Math.sin(f); pos.push(p[0] + c * q, p[1], p[2] + s * q); nor.push(c, 0.1, s); }
+      for (let i = 0; i < N; i++) { const j = (i + 1) % N; ix.push(o + i, o + N + i, o + j, o + j, o + N + i, o + N + j); }
+    };
+    boru([0, -0.5, 0], [0.2, 0.2, 0.1], 1, 0.62);
+    for (const [x, y, z] of [[3.6, 0.62, 1.4], [-3.4, 0.66, 1.9], [0.4, 0.72, -3.4]]) boru([0.2, 0.12, 0.1], [x, y, z], 0.55, 0.22);
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(nor, 3)); g.setIndex(ix);
     return g;
   };
 })(window.K = window.K || {});

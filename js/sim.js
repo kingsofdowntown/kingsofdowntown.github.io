@@ -48,9 +48,16 @@
     const t = clamp((el - C.SUMO_CALM) / (C.SUMO_TIME - C.SUMO_CALM - 2), 0, 1);
     return C.SUMO_R * (1 - t);
   };
+  // Güvenli alanın o andaki ortası. Kayan'da yarıçap azaldıkça kayar, eski alanın dışına taşmaz
+  const ORTA = { x: 0, y: 0 };
+  K.sumoMerkez = (map, el) => {
+    ORTA.x = ORTA.y = 0;
+    if (map.kay) { const n = map.kay.length, u = (1 - K.sumoRadius(el) / C.SUMO_R) * n; map.kay.forEach((q, i) => { const f = clamp(u - i, 0, 1) * C.SUMO_R / n; ORTA.x += q.x * f; ORTA.y += q.y * f; }); }
+    return ORTA;
+  };
   // O noktada zemin var mı: dış kenar, ortadaki boşluk ve düşen parçalar
   K.sumoFloor = (map, x, y, el) => {
-    const d = Math.hypot(x, y), R = K.sumoRadius(el);
+    const o = K.sumoMerkez(map, el), d = Math.hypot(x - o.x, y - o.y), R = K.sumoRadius(el);
     if (d > R || map.hole && d < R * map.hole) return false;
     if (!map.segments || !map.segments.length || d <= R * C.SUMO_CORE) return true;
     const i = Math.floor((Math.atan2(y, x) + Math.PI * 2) / (Math.PI / 4)) % 8;
@@ -796,7 +803,8 @@
       }
       const alive = act.filter(p => !p.car.fall && !p.car.out);
       if (alive.length > (this.solo ? 0 : 1) && this.left > 0) return;
-      const top = alive.sort((a, b) => Math.hypot(a.car.x, a.car.y) - Math.hypot(b.car.x, b.car.y)).map(p => ({ id: p.id, secs: this.elapsed }));
+      const o = K.sumoMerkez(this.map, this.elapsed);
+      const top = alive.sort((a, b) => Math.hypot(a.car.x - o.x, a.car.y - o.y) - Math.hypot(b.car.x - o.x, b.car.y - o.y)).map(p => ({ id: p.id, secs: this.elapsed }));
       this.left = Math.max(0, this.left);
       this.finishRanked('sumo', top.concat(this.finishers.slice().reverse()));
     }

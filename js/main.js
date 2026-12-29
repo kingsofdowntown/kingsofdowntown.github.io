@@ -456,7 +456,7 @@
     } else if (v.mode === 'sumo') {
       const alive = v.cars.filter(c => !c.out && !c.fall).length, inGame = meCar && !meCar.out;
       text('rol', !meCar ? 'İZLİYORSUN' : !inGame ? 'ELENDİN' : v.solo ? 'SUMO' : alive + ' KİŞİ KALDI');
-      text('altbilgi', !meCar ? izleAlt : inGame ? (v.map.hole ? 'Ortası boş, halkada kal' : v.map.segments.length ? 'Yanıp sönen parça düşer' : 'Platform küçülüyor, ortada kal') : 'Son kalan kazanır');
+      text('altbilgi', !meCar ? izleAlt : inGame ? (v.map.hole ? 'Ortası boş, halkada kal' : v.map.kay ? 'Zemin kayıyor, sarı halkayı izle' : v.map.segments.length ? 'Yanıp sönen parça düşer' : 'Platform küçülüyor, ortada kal') : 'Son kalan kazanır');
       $('rol').style.color = !meCar || inGame ? '#ffc21a' : '#ff8b80';
     } else {
       const order = v.cars.map(c => ({ id: c.id, p: K.raceProgress(c, v.map) })).sort((a, b) => b.p - a.p);

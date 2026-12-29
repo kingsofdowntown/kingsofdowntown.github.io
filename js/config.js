@@ -12,7 +12,7 @@
     TAGLINE: 'Kings of Downtown',
 
     // Ağ protokolü değişirse artır: eski sayfası açık kalan oyuncu uyarı alır.
-    PROTO: 19,
+    PROTO: 20,
     ROOM_PREFIX: 'nab-oda-v1-',
     CODE_LEN: 5,
     CODE_ALPHABET: 'ABCDEFGHJKMNPQRSTUVWXYZ23456789',
@@ -75,6 +75,7 @@
     SUMO_CALM: 8,           // bu saniyeden sonra platform küçülmeye başlar
     SUMO_HOLE: 0.3,         // Halka: ortadaki boşluk, yarıçapın oranı
     SUMO_CORE: 0.6,         // Parçalı: düşmeyen orta kısım
+    SUMO_KAY: 0.8,          // Kayan: güvenli alanın kayma payı, 1 altı kaldıkça zemin yalnız kenardan erir
     SUMO_DROP: 10,          // ilk parça bu saniyede düşer
     SUMO_DROP_STEP: 3.5,
     SUMO_WARN: 3,           // düşmeden önce yanıp sönme süresi
@@ -174,13 +175,13 @@
   // Oyun listeleri: turlar sırayla oynanır, puanlar toplanır. 'mod' ya da 'mod:harita no'
   K.HARITALAR = {
     parkur: ['Klasik', 'Büyük Atlayış', 'Kıvrım', 'Çatal', 'Boru Hattı', 'Kule'], yuzyuze: [],
-    sumo: ['Yuvarlak', 'Halka', 'Parçalı'], kovalama: ['Çarşı', 'Meydan', 'Sahil']
+    sumo: ['Yuvarlak', 'Halka', 'Parçalı', 'Kayan'], kovalama: ['Çarşı', 'Meydan', 'Sahil']
   };
   K.LISTE_EN = 12;
   K.LISTS = {
     turnuva: { ad: 'Turnuva', bilgi: 'Her tur başka mod.', liste: K.TOUR },
     yaris: { ad: 'Yarış Gecesi', bilgi: 'Altı pistin hepsi, arada karşı karşıya.', liste: ['parkur:0', 'parkur:4', 'parkur:2', 'yuzyuze', 'parkur:3', 'parkur:5', 'parkur:1'] },
-    arena: { ad: 'Arena', bilgi: 'Üç platform, bir karşılaşma, bir final.', liste: ['sumo:0', 'sumo:1', 'yuzyuze', 'sumo:2', 'sumo:1'] },
+    arena: { ad: 'Arena', bilgi: 'Dört platform, arada bir karşılaşma.', liste: ['sumo:0', 'sumo:3', 'yuzyuze', 'sumo:2', 'sumo:1'] },
     kacis: { ad: 'Büyük Kaçış', bilgi: 'Üç semtte kovalamaca, sonunda büyük atlayış.', liste: ['kovalama:0', 'kovalama:1', 'kovalama:2', 'parkur:1'] },
     ozel: { ad: 'Kendi Listem', bilgi: 'Turları sen seç, sırala.', liste: ['parkur', 'sumo', 'kovalama'] }
   };

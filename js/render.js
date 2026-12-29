@@ -58,11 +58,15 @@
       this.textures = new Set();
       this.scene = new T.Scene();
       this.scene.background = new T.Color(UFUK);
-      this.scene.fog = new T.Fog(UFUK, 1800, 11000);
+      this.scene.fog = new T.Fog(UFUK, 1100, 9500);
       this.doku = new K.Doku(this.gl, () => this.gokYenile());
       this.kubbe = new T.Mesh(new T.SphereGeometry(15000, 48, 24), new T.MeshBasicMaterial({ side: T.BackSide, fog: false, depthWrite: false }));
       this.kubbe.renderOrder = -1; this.kubbe.frustumCulled = false;
       this.scene.add(this.kubbe);
+      // Ufuk şehri: kamerayla birlikte gider, tek çizim
+      this.ufuk = new T.Mesh(new T.CylinderGeometry(9000, 9000, 1900, 64, 1, true), new T.MeshBasicMaterial({ map: this.doku.ufuk(), side: T.BackSide, transparent: true, depthWrite: false, fog: false }));
+      this.ufuk.renderOrder = -0.5; this.ufuk.frustumCulled = false; this.scene.add(this.ufuk);
+      this.zaman = { value: 0 };
       this.cam = new T.PerspectiveCamera(64, 1, 6, 16000);
       this.scene.add(new T.HemisphereLight('#c3d3ee', '#7d766a', 0.62));
       const sun = this.sun = new T.DirectionalLight('#fff0d8', 1);
@@ -118,7 +122,7 @@
       const s = this.sun, adim = GOLGE * 2 / 1536 * 4;
       s.target.position.set(Math.round(x / adim) * adim, h || 0, Math.round(z / adim) * adim);
       s.position.copy(s.target.position).addScaledVector(GUNES, 1100);
-      this.kubbe.position.set(this.cam.position.x, 0, this.cam.position.z);
+      this.kubbe.position.set(this.cam.position.x, 0, this.cam.position.z); this.ufuk.position.set(this.cam.position.x, 870, this.cam.position.z); this.zaman.value = performance.now() / 1000 % 3600;
     }
 
     // Fotoğraf dokulu zemin ve duvar malzemesi
@@ -241,6 +245,7 @@
       this.plate = null;
       this.mini = null;
       this.look = null;
+      this.ufuk.rotation.y = map.seed % 628 / 100;
       if (map.kind === 'sehir') this.buildCity(map);
       if (map.kind !== 'sehir' || map.sahil) {
         const dalga = this.doku.dalga(); dalga.repeat.set(200, 200); this.textures.add(dalga);
@@ -303,14 +308,23 @@
       const dis = this.mahalle(map, kaldirim, cali);
       for (const b of map.rects.concat(dis)) {
         const h = 110 + b.tall * b.tall * 780 + b.tall * 120, x = b.x + b.w / 2, y = b.y + b.h / 2, tur = h > 420 ? 2 : b.color % 2, kat = Math.max(1, Math.round((h - DUK) / KAT)), ton = HOUSE[b.color];
+        // Yüksek kuleler yukarıda daralır
+        const kule = tur === 2 && b.w > 120 && b.h > 120, bel = DUK + Math.round(kat * 0.62) * KAT, dar = 0.74, kay2 = (b.deco + b.color) % 4;
+        if (kule) for (const [nx, ny, w] of [[1, 0, b.h * dar], [-1, 0, b.h * dar], [0, 1, b.w * dar], [0, -1, b.w * dar]]) {
+          const cx = x + nx * b.w * dar / 2, cy = y + ny * b.h * dar / 2; renk.set('#9aa1a6');
+          duvar(cephe[2], cx, cy, nx, ny, w, bel, h, Math.max(1, Math.round(w / 34)) / 4, kay2 / 4, (kay2 + kat - Math.round(kat * 0.62)) / 4);
+          esya.push({ x: cx - nx * 2, y: cy - ny * 2, z: h - 1, sx: nx ? 7 : w + 3, sy: 8, sz: nx ? w + 3 : 7, color: '#7f858a' });
+        }
+        if (kule) esya.push({ x, y, z: h - 3, sx: b.w * dar - 4, sy: 4, sz: b.h * dar - 4, color: '#6b6a68' });
+        const ust = kule ? bel : h;
         for (const [nx, ny, w] of [[1, 0, b.h], [-1, 0, b.h], [0, 1, b.w], [0, -1, b.w]]) {
           const cx = x + nx * b.w / 2, cy = y + ny * b.h / 2, kay = (b.deco + b.color) % 4;
           renk.set('#ffffff'); duvar(cephe[3], cx, cy, nx, ny, w, 0, DUK, Math.max(1, Math.round(w / 74)) / 4, 0, 1);
-          renk.set(tur === 2 ? '#9aa1a6' : ton); duvar(cephe[tur], cx, cy, nx, ny, w, DUK, h, Math.max(1, Math.round(w / 34)) / 4, kay / 4, (kay + kat) / 4);
-          esya.push({ x: cx - nx * 2, y: cy - ny * 2, z: h - 1, sx: nx ? 7 : w + 3, sy: 8, sz: nx ? w + 3 : 7, color: tur === 2 ? '#7f858a' : '#b9b1a2' });   // çatı korkuluğu
+          renk.set(tur === 2 ? '#9aa1a6' : ton); duvar(cephe[tur], cx, cy, nx, ny, w, DUK, ust, Math.max(1, Math.round(w / 34)) / 4, kay / 4, (kay + (kule ? Math.round(kat * 0.62) : kat)) / 4);
+          esya.push({ x: cx - nx * 2, y: cy - ny * 2, z: ust - 1, sx: nx ? 7 : w + 3, sy: 8, sz: nx ? w + 3 : 7, color: tur === 2 ? '#7f858a' : '#b9b1a2' });   // çatı korkuluğu
           esya.push({ x: cx, y: cy, z: DUK - 2, sx: nx ? 3 : w + 3, sy: 3.4, sz: nx ? w + 3 : 3, color: '#a9a295' });
         }
-        esya.push({ x, y, z: h - 3, sx: b.w - 4, sy: 4, sz: b.h - 4, color: '#6b6a68' });
+        esya.push({ x, y, z: ust - 3, sx: b.w - 4, sy: 4, sz: b.h - 4, color: '#6b6a68' });
         esya.push({ x: x - b.w * .24, y: y + b.h * .18, z: h, sx: 34, sy: 16, sz: 26, color: '#8b9195' }, { x: x - b.w * .24, y: y + b.h * .18, z: h + 16, sx: 20, sy: 2, sz: 14, color: '#4c5155' });
         if (b.w > 95 && b.h > 95) { esya.push({ x: x + b.w * .2, y: y - b.h * .2, z: h, sx: 38, sy: 22, sz: 30, color: '#9c8f7e' }); depo.push({ x: x + b.w * .2, y: y + b.h * .2, z: h + 5, sx: 11, sy: 20, sz: 11, color: '#86786a' }); }
         lambalar.push({ x: x - b.w * .3, y: y - b.h * .3, z: h, sx: 0.8, sy: 32, sz: 0.8, color: '#4d5360' });
@@ -501,7 +515,6 @@
       agac(p, n, renk, this.yuzey('asfalt', { vertexColors: true, side: T.DoubleSide }, 0.3), true);
       agac(ip, 0, ic, isikli);
 
-      this.ufukSehri(map);
       const gg = new T.CylinderGeometry(60, 80, 300, 24, 12, true), pos = gg.attributes.position, alphas = new Float32Array(pos.count);
       for (let i = 0; i < pos.count; i++) alphas[i] = Math.max(0.025, 0.28 * (1 - pos.getY(i) / 150));
       gg.setAttribute('alpha', new T.BufferAttribute(alphas, 1));
@@ -509,20 +522,6 @@
       gateMat.onBeforeCompile = shader => { shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute float alpha; varying float vFade;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvFade = alpha;'); shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vFade;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= vFade;'); };
       this.gate = new T.Mesh(gg, gateMat);
       this.world.add(this.gate);
-    }
-
-    // Denizin öte yanında gökdelenler: pist şehrin körfezinde durur
-    ufukSehri(map) {
-      let t = map.seed % 9973 + 1; const r = () => (t = t * 16807 % 2147483647) / 2147483647, b = map.bounds, mx = b.x + b.w / 2, my = b.y + b.h / 2, R = Math.max(b.w, b.h) / 2 + 3200, l = [], ada = [];
-      const yon = r() * 6.28;
-      for (let i = 0; i < 150; i++) {
-        const a = yon + (r() - 0.5) * 2.9, d = R + r() * 1500, orta = 1 - Math.abs(K.angDiff(a, yon)) / 1.5, h = 160 + r() * 320 + r() * r() * 1500 * orta * orta, w = 150 + r() * 170;
-        l.push({ x: mx + Math.cos(a) * d, y: my + Math.sin(a) * d, z: -60, sx: w, sy: h, sz: 150 + r() * 170, a: a + (r() - 0.5) * 0.4, color: ['#8d99a8', '#a89f92', '#7d8794', '#b5aa9b', '#93a3b3'][r() * 5 | 0] });
-      }
-      for (let i = 0; i < 9; i++) { const a = yon - 1.5 + i * 0.375; ada.push({ x: mx + Math.cos(a) * (R + 800), y: my + Math.sin(a) * (R + 800), z: -90, sx: 1500, sy: 34, sz: 1500, color: '#7f8a63' }); }
-      const doku = this.doku.pencere(2).clone(); doku.needsUpdate = true; doku.repeat.set(2, 5); this.textures.add(doku);
-      const mt = new T.MeshLambertMaterial({ map: doku }); this.mats.set('ufuk', mt);
-      this.many(this.box, l, mt); this.many(this.cyl, ada);
     }
 
     buildSumo(map) {
@@ -581,12 +580,12 @@
         }
       }
       for (const o of this.disAgac || []) { trunks.push(o.govde); tops.push(o.tepe); } this.disAgac = null;
-      this.many(this.ince, trunks, null, true);
+      this.many(K.agacGovdesi(), trunks, this.yuzey('siva', undefined, 0.3), true);
       for (const t of tops) t.z -= t.sy / 2; // kart kümesinin merkezi gövdenin tepesinde
       const yesil = tops.concat(this.cali || []); this.cali = null;
       if (yesil.length) {
         const map = this.doku.yaprak(); this.textures.add(map);
-        const mat = new T.MeshLambertMaterial({ map, alphaTest: 0.45, side: T.DoubleSide }); this.mats.set('yaprak', mat);
+        const mat = K.yaprakMalzeme(map, this.zaman); this.mats.set('yaprak', mat);
         this.many(K.agacTepesi(), yesil, mat, true);
       }
       this.many(this.duba, posts, null, true);
@@ -813,7 +812,7 @@
       }
       if (this.plate) {
         const r = Math.max(0.01, K.sumoRadius(v.el));
-        this.plate.scale.set(r, 1, r);
+        const o = K.sumoMerkez(v.map, v.el); this.plate.scale.set(r, 1, r); this.plate.position.set(o.x, 0, o.y);
         for (const { part, mat, o, color } of this.parts) {
           const kalan = o.dropAt - v.el;
           part.visible = kalan > -1.2;
