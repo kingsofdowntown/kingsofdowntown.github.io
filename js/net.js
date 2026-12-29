@@ -44,8 +44,9 @@
   // ================= HOST =================
   // cb: onOpen(kod), onFail(mesaj), onRoster(), onSignal(bağlı mı)
   K.Host = class {
-    constructor(name, veh, cb) {
+    constructor(name, veh, cb, kod) { // kod: sayfa yenilenince aynı oda yeniden açılır
       this.isHost = true;
+      this.istenen = kod || '';
       this.cb = cb;
       this.game = new K.Game();
       this.me = this.game.addPlayer(name, veh);
@@ -68,7 +69,7 @@
 
     openPeer() {
       if (!window.Peer) { setTimeout(() => this.fail('Bağlantı kütüphanesi yüklenemedi. İnterneti kontrol edip sayfayı yenile.')); return; }
-      const code = K.randomCode();
+      const code = this.istenen || K.randomCode();
       const peer = this.peer = new window.Peer(C.ROOM_PREFIX + code, peerOptions());
       let opened = false;
       const guard = setTimeout(() => { if (!opened) this.fail('Tanışma sunucusuna ulaşılamadı. İnterneti kontrol edip tekrar dene.'); }, 15000);
@@ -91,7 +92,12 @@
         if (this.dead || opened) return; // açıldıktan sonraki hatalar tek tek bağlantılara aittir
         clearTimeout(guard);
         quiet(() => peer.destroy());
-        if (err.type === 'unavailable-id' && this.tries++ < 5) { this.openPeer(); return; }
+        if (err.type === 'unavailable-id' && this.tries++ < 5) {
+          // İstenen kodu sunucu henüz bırakmamış olabilir: biraz bekle, olmazsa yeni kod al
+          if (this.istenen && this.tries > 3) this.istenen = '';
+          setTimeout(() => { if (!this.dead) this.openPeer(); }, this.istenen ? 1500 : 0);
+          return;
+        }
         this.fail(err.type === 'browser-incompatible'
           ? 'Bu tarayıcı oyunu desteklemiyor. Chrome veya Safari ile aç.'
           : 'Oda kurulamadı. İnterneti kontrol edip tekrar dene.');
@@ -123,7 +129,7 @@
     }
 
     refuse(link, why) {
-      send(link.conn, { t: 'x', why });
+      send(link.conn, { t: 'x', why, v: C.PROTO });
       setTimeout(() => this.drop(link), 800);
     }
 
@@ -144,7 +150,11 @@
 
     hello(link, m) {
       if (link.pid) { this.welcome(link); return; }
-      if (m.v !== C.PROTO) { this.refuse(link, 'surum'); return; }
+      if (m.v !== C.PROTO) {
+        this.refuse(link, 'surum');
+        if (m.v > C.PROTO && this.cb.onEski) this.cb.onEski();
+        return;
+      }
       const token = typeof m.token === 'string' && m.token.length >= 16 && m.token.length <= 64 ? m.token : '';
       if (!token) return;
 
@@ -289,7 +299,7 @@
   // cb: onJoin(), onFail(mesaj), onRoster(), onLost(kopuk mu), onWait(mesaj)
   const REASONS = {
     dolu: 'Oda dolu. Kurucu oyuncu sınırını artırabilir ya da biri çıkınca girebilirsin.',
-    surum: 'Oyunun sürümü farklı. Sayfayı yenileyip tekrar dene.',
+    surum: 'Oyunun yeni sürümü çıktı. Odadaki herkes sayfayı yenilesin, sonra tekrar deneyin.',
     kapandi: 'Odayı kuran kişi oyunu kapattı.',
     baska: 'Bu oyuncu başka bir sekmede açıldı. Oyuna oradan devam et.'
   };
@@ -398,10 +408,10 @@
 
     hello() { send(this.conn, { t: 'h', v: C.PROTO, name: this.name, veh: this.veh, token: this.token }); }
 
-    fail(msg) {
+    fail(msg, why) {
       if (this.dead) return;
       this.close();
-      this.cb.onFail(msg);
+      this.cb.onFail(msg, why);
     }
 
     onData(m) {
@@ -432,7 +442,7 @@
       } else if (m.t === 'k') {
         this.sohbet = K.cleanSohbet(m.l);
       } else if (m.t === 'x') {
-        this.fail(REASONS[m.why] || 'Oda bağlantıyı kapattı.');
+        this.fail(m.why === 'surum' && m.v < C.PROTO ? 'Oda yeni sürüme geçiyor. Birkaç saniye sonra tekrar dene.' : REASONS[m.why] || 'Oda bağlantıyı kapattı.', m.why);
       }
     }
 

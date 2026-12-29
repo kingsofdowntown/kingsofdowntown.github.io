@@ -45,6 +45,9 @@ html, body {
 }
 #giris .kart { width: min(100%, 350px); padding: 0; background: none; border: 0; border-radius: 0; overflow: visible; }
 #giris .kart::before { display: none; }
+.surum { flex-basis: 100%; margin: 0; display: flex; align-items: center; gap: 4px; padding-left: 16px; color: var(--soluk); font-size: 13px; }
+.altlik { flex-wrap: wrap; }
+#guncelle { min-height: 32px; padding: 4px 8px; font-size: 13px; }
 #giris button, #giris input { border-radius: 6px; }
 .altlik { display: flex; gap: 8px; margin-left: -16px; }
 .kart {

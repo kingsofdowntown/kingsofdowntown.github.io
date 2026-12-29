@@ -249,19 +249,29 @@
   let guarded = false;
   function guardBack() { if (!guarded) { guarded = true; history.pushState(null, ''); } }
 
-  function createRoom() {
+  function createRoom(kod) {
     end();
     guardBack();
-    lastTry = createRoom;
+    lastTry = () => createRoom();
     wait('Oda kuruluyor…');
     signalOk = true;
     session = new K.Host(readName(), veh, {
       onOpen: () => { try { session.game.setListe(JSON.parse(store.get('liste'))); } catch (e) { /* kayıt bozuksa hazır liste kalır */ } drawInvite(); onRoster(); show('lobi'); keepAwake(true); },
       onFail: failed,
       onRoster,
-      onSignal: ok => { signalOk = ok; $('sinyal').hidden = ok; }
-    });
+      onSignal: ok => { signalOk = ok; $('sinyal').hidden = ok; },
+      onEski: eskiKaldik
+    }, kod);
     sohbet.baslat(session);
+  }
+
+  // Yeni sürümle gelen giremedi: odada başkası yoksa sayfa yenilenir ve aynı kodla oda yeniden açılır
+  async function eskiKaldik() {
+    const s = session, kod = s.code;
+    if (s.game.phase === 'lobi' && ![...s.game.players.values()].some(p => p.online && !p.bot && p.id !== s.meId) && await K.surum.bak() && session === s) {
+      end(); wait('Yeni sürüm alınıyor…');
+      setTimeout(() => { if (!K.surum.yenile('kur:' + kod)) createRoom(kod); }, 700);
+    } else toast('Yeni sürüm çıktı. Sayfayı yenileyip odayı yeniden kur');
   }
 
   function joinRoom(code) {
@@ -279,7 +289,10 @@
     session = new K.Client(code, readName(), veh, token, {
       onWait: wait,
       onJoin: () => { drawInvite(); show('lobi'); keepAwake(true); },
-      onFail: failed,
+      onFail: async (msg, why) => {
+        failed(msg);
+        if (why === 'surum' && await K.surum.bak() && !session) K.surum.yenile('gir:' + code);
+      },
       onRoster,
       onLost: v => { if (v) toast('Bağlantı koptu, yeniden bağlanılıyor…'); else toast('Yeniden bağlandı'); }
     });
@@ -617,7 +630,13 @@
     const e = $('kod'), m = /[?&]oda=([^&#\s]+)/i.exec(e.value);
     if (m || e.value.length > C.CODE_LEN) e.value = K.cleanCode(m ? m[1] : e.value);
   };
-  $('kur').onclick = createRoom;
+  $('kur').onclick = () => createRoom();
+  $('guncelle').onclick = async () => {
+    const b = $('guncelle'); b.disabled = true; text('guncelle', 'Bakılıyor…');
+    const y = await K.surum.bak();
+    b.disabled = false; text('guncelle', 'Güncelle');
+    if (y) { if (!session && !K.surum.yenile('', true)) location.reload(); } else toast(y === null ? 'İnternete ulaşılamadı, sonra tekrar dene' : 'En güncel sürümdesin');
+  };
   $('kendiOdam').onclick = leave;
   $('vazgec').onclick = () => { end(); home(); };
   $('basaDon').onclick = leave;
@@ -691,6 +710,14 @@
   layout();
   applySettings();
   home();
+  text('surumAd', 'Sürüm ' + (K.surum.ad || 'deneme'));
+  // Yenilenmeden önce odaya giriyor ya da oda kuruyorduysa kaldığı yerden sürer
+  const kalan = K.surum.kalanIs();
+  if (kalan && kalan.kod.length === C.CODE_LEN) { if (kalan.is === 'gir') joinRoom(kalan.kod); else createRoom(kalan.kod); }
+  // Sayfa eskiyse, kimse odaya girmeden yenilenir
+  const surumBak = async () => { if (!session && screen === 'giris' && await K.surum.bak() && !session && screen === 'giris') K.surum.yenile(); };
+  surumBak();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) surumBak(); });
   paintSoundButtons();
   requestAnimationFrame(loop);
 
