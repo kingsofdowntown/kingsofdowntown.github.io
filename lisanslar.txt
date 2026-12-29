@@ -1,0 +1,58 @@
+Bu oyunun kodu ve çizimleri telif hakkı ile korunur. Tüm hakları saklıdır.
+
+Kullanılan üçüncü taraf açık kaynak parçalar:
+
+PeerJS 1.5.4 (peerjs.com)
+  Copyright (c) 2015 Michelle Bu and Eric Zhang
+  MIT Lisansı
+  Tarayıcılar arası bağlantı için jsDelivr üzerinden yüklenir. İçinde
+  eventemitter3, @msgpack/msgpack, peerjs-js-binarypack ve webrtc-adapter
+  kütüphaneleri de bulunur; bunlar kendi lisanslarına tabidir.
+
+Three.js r149 (threejs.org)
+  Copyright (c) 2010-2023 Three.js Authors
+  MIT Lisansı
+  3D çizim için jsDelivr üzerinden yüklenir.
+
+qrcode-generator 1.4.4
+  Copyright (c) 2009 Kazuhiko Arase
+  MIT Lisansı
+  Oda linkinin QR kodunu üretmek için jsDelivr üzerinden yüklenir.
+  "QR Code", DENSO WAVE INCORPORATED'ın tescilli markasıdır.
+
+carphysics2d (github: spacejack/carphysics2d)
+  Copyright (c) 2015 Mike Linkovich
+  MIT Lisansı
+  Araba fiziğindeki lastik ve ağırlık hesabı bu kütüphaneden uyarlandı.
+
+MIT License
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+Kenney, Starter Kit Racing: CC0 (kamu malı, satışta da serbest)
+  resim/duman.png, değiştirilmeden kullanıldı.
+
+Kenney (Starter Kit Racing) ve Landeplage, CC0
+  lastik.wav ve carpma.wav, değiştirilmeden kullanıldı. Motor, yol, rüzgâr ve
+  siren sesleri oyunun kendi koduyla üretilir.
+
+Poly Haven (polyhaven.com): CC0 (kamu malı, satışta da serbest)
+  resim/asfalt.jpg (asphalt_02), cim.jpg (sparse_grass), kaldirim.jpg (pavement_02),
+  tugla.jpg (brick_wall_006), siva.jpg (white_plaster_02), kum.jpg (sand_01),
+  gokyuzu.jpg (kloofendal_48d_partly_cloudy_puresky). Küçültülerek kullanıldı.

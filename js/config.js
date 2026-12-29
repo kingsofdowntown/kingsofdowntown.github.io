@@ -1,0 +1,206 @@
+// Oyunun bütün ayarları burada. Denge değiştirmek için başka dosyaya dokunmaya gerek yok.
+(function (K) {
+  'use strict';
+
+  // Ölçü: 10 birim 1 metre. Hız: birim/sn x 0,36 = km/sa. Araba 4,4 m, son hız 190 km/sa, yol 19 m
+  K.CFG = {
+    KMS: 0.36,
+    // Oyunun adı: NAME logodaki kısaltma, TAGLINE altındaki ve paylaşım metnindeki tam ad.
+    // Değişirse index.html <title> ve manifest.webmanifest içindeki adı da değiştir.
+    NAME: 'KOD',
+    TAGLINE: 'Kings of Downtown',
+
+    // Ağ protokolü değişirse artır: eski sayfası açık kalan oyuncu uyarı alır.
+    PROTO: 19,
+    ROOM_PREFIX: 'nab-oda-v1-',
+    CODE_LEN: 5,
+    CODE_ALPHABET: 'ABCDEFGHJKMNPQRSTUVWXYZ23456789',
+    MAX_PLAYERS: 12,
+
+    // null iken PeerJS'in ücretsiz STUN/TURN sunucuları kullanılır (kart ya da hesap yok).
+    // Başka bir sunucu eklemek istersen örnek:
+    // ICE_SERVERS: [
+    //   { urls: 'stun:stun.cloudflare.com:3478' },
+    //   { urls: 'turn:ORNEK:3478', username: '...', credential: '...' }
+    // ],
+    ICE_SERVERS: null,
+
+    // Zamanlama
+    TICK: 1 / 120,          // fizik saniyede 120 adım: 120 Hz ekranda her kare yeni hesap
+    SNAP_EVERY: 6,          // 120 / 6 = saniyede 20 durum paketi
+    INPUT_EVERY: 4,         // saniyede 30 kontrol paketi
+    INTERP_MS: 110,         // diğer arabalar bu kadar geçmişten çizilir (akıcılık için)
+    INPUT_TIMEOUT: 90,      // bu kadar adım paket gelmezse araba gazı bırakır
+    PEER_TIMEOUT_MS: 6000,  // bu süre ses çıkmayan oyuncu kopmuş sayılır
+    SEAT_KEEP_MS: 60000,    // kopan oyuncunun puanı bu süre saklanır
+
+    // Tur
+    COUNTDOWN: 3,
+    RESULT: 8,
+    PODIUM: 12,             // turnuva sonu ekranı
+    RANK_PTS: [100, 75, 60, 50, 40, 30, 20, 10], // Parkur, Yüz Yüze ve Sumo'da sıraya göre puan
+
+    // Hırsız Polis
+    CHASE_TIME: 90,
+    CAP_RADIUS: 130,
+    CAP_TIME: 2.0,          // tek polisle yakalama süresi (sn)
+    CAP_EXTRA: 0.5,         // her ek polis süreyi bu oranda hızlandırır
+    CAP_DECAY: 0.3,         // uzaklaşınca göstergenin saniyede düşüşü
+    COP_START: 1100,         // polisin hırsıza başlangıç uzaklığı; haritada görmediği için yakın başlar
+    BOT_START: 2600,        // polis bot daha uzaktan gelir
+    BOT_HUNT: [1, 2, 3, 2, 2, 1, 1, 1, 1, 1, 1], // polis sayısına göre doğrudan kovalayan bot
+    BOT_KEEP: 3200,         // öteki botlar bu kadar uzakta bekler, hırsıza kaçacak yer kalır
+    PTS_SURVIVE: 50,       // dayanılan süreye göre 0-50
+    PTS_ESCAPE: 50,         // süre sonuna kadar kaçana ek
+    PTS_CATCH: 60,
+    PTS_ASSIST: 30,
+
+    // Parkur ve Yüz Yüze
+    RACE_TIME: 900,         // yarış herkes bitirince biter; bu yalnız en uç sınır
+    RACE_DNF_SURE: 30,      // sürücülerin yarısı bitirince kalanlara verilen süre
+    RACE_LAST: 20,          // biri bitirdikten sonra bu süre hiç düğmeye basmayan, oyuncular bitirince de bot beklenmez
+    RACE_IDLE: 120,         // kimse bitirmemişken hiç düğmeye basmayan bu kadar beklenir
+    RACE_DNF: 5,
+    STUCK_TIME: 2.5,        // duvara dayanıp kalan bu sürede kontrol noktasına döner
+    F2F_LEGS: 3,            // Yüz Yüze: pist bu kadar kez baştan sona geçilir
+    CP_R: 165,
+    CP_END: 320,            // uç noktalar: bitiş çizgisini geçen araba meydan ortasına en çok bu kadar uzaktır
+    FALL_TIME: 0.9,         // düşen araba bu süre sonra yola döner
+    GHOST_TIME: 1.6,        // düşüp dönen araba bu süre çarpışmaz
+
+    // Sumo
+    SUMO_R: 500,            // platformun başlangıç yarıçapı
+    SUMO_TIME: 60,
+    SUMO_CALM: 8,           // bu saniyeden sonra platform küçülmeye başlar
+    SUMO_HOLE: 0.3,         // Halka: ortadaki boşluk, yarıçapın oranı
+    SUMO_CORE: 0.6,         // Parçalı: düşmeyen orta kısım
+    SUMO_DROP: 10,          // ilk parça bu saniyede düşer
+    SUMO_DROP_STEP: 3.5,
+    SUMO_WARN: 3,           // düşmeden önce yanıp sönme süresi
+    V_SUMO: 230,
+    GRIP_SUMO: 300,
+    PUSH: 0.6,              // çarpışma sertliği
+    PUSH_SUMO: 0.95,
+    HIT_TIME: 0.45,         // darbe yiyen araba bu süre kayar
+    RUB_TIME: 0.12,         // duvara sürten araba bu süre kayar
+    AD_UZAK: 600,           // rakibin adı ancak bu kadar yaklaşınca görünür
+
+    // Araç farkları K.SPECS tablosundadır; son hızlar ve parkur süreleri yakın tutulur.
+    CAR_R: 19,              // duvara ve engele çarparken
+    CAR_EN: 10.5,           // araba arabaya çarparken: yarı en
+    CAR_BOY: 11.5,          // burun ve kuyruk dairelerinin ortaya uzaklığı
+    CAR_YUK: 14,            // araba boyu; farkı bundan çok olan yükseklikte çarpışma olmaz
+    V_RUNNER: 440,
+    V_COP: [475, 460, 446, 440, 430, 422, 411, 408, 402, 399, 396], // polis sayısı arttıkça polis yavaşlar
+    V_RACE: 528,
+    V_PAD: 640,
+    V_RAMP: 440,            // rampa en az bu hızı verir, boşluk her zaman geçilir
+    ACC: 84,                // lastiğin yere aktarabildiği en büyük çekiş (0,86 g)
+    GUC: 15500,             // motor gücü / ağırlık: hız arttıkça çekiş güç / hız olur
+    V_HAVA: 720,            // hava direncinin motoru yeneceği hız
+    KORIDOR: 260,           // öndeki arabanın arkasındaki sakin havanın boyu (26 m)
+    KORIDOR_HAVA: 0.4,      // koridorda hava direncinin azalan payı
+    KORIDOR_HIZ: 0.045,     // koridorda son hıza eklenen pay
+    BRAKE: 125,             // 100'den durma yaklaşık 31 metre
+    BITIS_FREN: 300,        // çizgiyi geçen araba meydanda durur
+    ROLL: 0.05,             // gaz bırakılınca hava ve lastik direnci
+    MOTOR_FREN: 26,         // gaz bırakılınca motorun tuttuğu hız (saniyede)
+    SURT: 0.32,             // gazsız dönerken lastiğin yediği hız, viraj kuvvetinin oranı
+    SURT_GAZ: 0.49,         // aynı kayıp gaza basarken: virajda motor lastiğe yetişemez, araba yavaşlar
+    V_REVERSE: 140,
+    GRIP: 155,              // lastiğin viraj gücü: yarış lastiği, virajda yaklaşık 1,3 g
+    GRIP_HIT: 0.2,          // darbe yiyen ya da duvara sürten arabada kalan tutunma
+    REAR: 1.35,             // arka lastiğin öne göre tutunması: 1'in altı spin attırır
+    ABS_LOAD: 0.3,          // frende yük kaymasının payı: ABS dört tekeri eşit tutar, araba savrulmaz
+    EL_GRIP: 0.5,           // el freni: kilitli arka tekerlekte kalan tutunma
+    EL_BRAKE: 62,          // el freninin yavaşlatması
+    EL_SPIN: 1.4,           // el freniyle en hızlı dönüş (radyan/sn)
+    POWER_SLIDE: 0.25,      // tam gazda, güçlü ve az tutunan arabada
+    FRONT_PULL: 0.07,       // önden çekişte gaza basılıyken ön lastiğin kaybettiği tutunma
+    SOFT_GRIP: 0.7,         // çimde ve kumda kalan tutunma
+    SOFT_SURT: 0.4,         // çim ve kum hızı yer (saniyede oranı)
+    SOFT_TOP: 0.8,          // çimde ve kumda son hız
+    GEARS: [0, 0.30, 0.51, 0.74, 0.94, 1.22], // vites değişen hızlar (V_RACE oranı): 57, 97, 141, 179 km/sa
+    SHIFT: 0.14,            // vites geçişinin süresi (sn)
+    SHIFT_CEKIS: 0.6,       // bu sürede kalan çekiş: araba itilmeye devam eder
+    SLIP: 0.13,             // lastiğin kaymaya başladığı açı (radyan)
+    LOCK: 0.5,              // yavaşken ön tekerleğin en büyük açısı
+    WALL_ROLL: 150,         // duvara dayanmış arabada tekerleğin döndüğü hız
+    LOAD: 0.0008,           // gaz ve frende yükün kayması
+    LOAD_KES: 0.0017,       // gaz kesilince öne geçen yük: burun viraja girer
+    KES_ARKA: 0.05,         // gaz kesilince motor freninin çeken arka lastikten yediği tutunma
+    KES_HIZ: 280,           // bu hızda etki tamdır, yavaşken azdır
+    AXLE: 13,               // araba merkezinden akslara uzaklık
+    INERTIA: 110,           // dönmeye başlama ve durma ağırlığı
+    SPIN: 4,                // en hızlı dönüş (radyan/sn)
+    HIT_SPIN: 0.03,         // köşeden gelen darbenin savurması
+    AIR_TURN: 0.8,
+    STEER_RATE: 5,          // düğmeye basınca direksiyon 1/5 saniyede tam döner
+    RAIL_SURT: 0.9985,      // bariyere sürtünürken her adımda kalan hız
+    RAIL: 22,               // bariyerin araba merkezine payı
+    GRAVITY: 98,
+    JUMP: 95,
+    V_BIG: 610,             // büyük atlayışın rampası
+    JUMP_BIG: 185,
+    LAND_SOFT_MIN: 380,     // görsel iniş hızı aralıkları
+    LAND_SOFT_MAX: 560,
+    LAND_HARD_MIN: 560,
+    LAND_HARD_MAX: 800,
+    LAND_BODY_SOFT: 0.025,
+    LAND_BODY_MID: 0.08,
+    LAND_BODY_MAX: 0.15,
+    LAND_CAM_SOFT: 1.2,
+    LAND_CAM_MID: 2.4,
+    LAND_CAM_MAX: 4.0,
+    LAND_CAM_TIME: 0.22,
+
+    // Şehir
+    BLOCKS: 6,
+    BLOCK: 780,
+    ROAD: 190,
+    WALK: 40,
+    ALLEY: 100
+  };
+
+  K.MODES = {
+    kovalama: { ad: 'Hırsız Polis', bilgi: 'Bir hırsız kaçar, herkes kovalar. Süre dolana kadar dayan ya da yakala.' },
+    parkur: { ad: 'Parkur', bilgi: 'Gökyüzünde kıvrılan altı pist: borular, spiraller, uzun atlayışlar. Bitişe ilk varan kazanır.' },
+    yuzyuze: { ad: 'Yüz Yüze', bilgi: 'İki takım aynı yolda karşı karşıya. 3 geçişi ilk bitiren kazanır.' },
+    sumo: { ad: 'Sumo', bilgi: 'Küçülen platformda birbirinizi itin. Son kalan kazanır.' }
+  };
+  // Turnuva: kısa turlar art arda gelir, son turda puanlar ikiye katlanır
+  K.TOUR = ['parkur', 'sumo', 'kovalama', 'yuzyuze', 'sumo'];
+  // Oyun listeleri: turlar sırayla oynanır, puanlar toplanır. 'mod' ya da 'mod:harita no'
+  K.HARITALAR = {
+    parkur: ['Klasik', 'Büyük Atlayış', 'Kıvrım', 'Çatal', 'Boru Hattı', 'Kule'], yuzyuze: [],
+    sumo: ['Yuvarlak', 'Halka', 'Parçalı'], kovalama: ['Çarşı', 'Meydan', 'Sahil']
+  };
+  K.LISTE_EN = 12;
+  K.LISTS = {
+    turnuva: { ad: 'Turnuva', bilgi: 'Her tur başka mod.', liste: K.TOUR },
+    yaris: { ad: 'Yarış Gecesi', bilgi: 'Altı pistin hepsi, arada karşı karşıya.', liste: ['parkur:0', 'parkur:4', 'parkur:2', 'yuzyuze', 'parkur:3', 'parkur:5', 'parkur:1'] },
+    arena: { ad: 'Arena', bilgi: 'Üç platform, bir karşılaşma, bir final.', liste: ['sumo:0', 'sumo:1', 'yuzyuze', 'sumo:2', 'sumo:1'] },
+    kacis: { ad: 'Büyük Kaçış', bilgi: 'Üç semtte kovalamaca, sonunda büyük atlayış.', liste: ['kovalama:0', 'kovalama:1', 'kovalama:2', 'parkur:1'] },
+    ozel: { ad: 'Kendi Listem', bilgi: 'Turları sen seç, sırala.', liste: ['parkur', 'sumo', 'kovalama'] }
+  };
+  K.PICKS = Object.assign({}, K.LISTS, K.MODES);
+  // Dışarıdan gelen listeyi ayıklar
+  K.cleanListe = raw => (Array.isArray(raw) ? raw : []).filter(s => {
+    const m = typeof s === 'string' && /^([a-z]{1,12})(?::(\d))?$/.exec(s);
+    return m && Object.hasOwn(K.MODES, m[1]) && (m[2] === undefined || +m[2] < K.HARITALAR[m[1]].length);
+  }).slice(0, K.LISTE_EN);
+  K.turAdi = s => { const [m, h] = s.split(':'); return K.MODES[m].ad + (h === undefined ? '' : ' · ' + K.HARITALAR[m][h]); };
+
+  K.VEHICLES = ['Spor', 'Kas', 'Sedan', 'SUV', 'Pikap'];
+  // Ağırlık, hızlanma, son hız, tutuş, viraj ve fren çarpanları. on: çekişin ön tekerleğe giden payı
+  K.CEKIS = ['Arkadan itiş', 'Arkadan itiş', 'Önden çekiş', 'Dört çeker', 'Arkadan itiş'];
+  K.SPECS = [
+    { weight: 0.82, accel: 1.05, top: 1.00, grip: 1.08, corner: 1.01, brake: 1.06, on: 0 },
+    { weight: 1.08, accel: 1.05, top: 1.015, grip: 0.96, corner: 0.97, brake: 0.94, on: 0 },
+    { weight: 1.00, accel: 1.00, top: 1.00, grip: 1.00, corner: 1.00, brake: 1.00, on: 1 },
+    { weight: 1.28, accel: 0.98, top: 0.99, grip: 0.98, corner: 0.985, brake: 1.02, on: 0.5 },
+    { weight: 1.42, accel: 1.06, top: 0.985, grip: 0.96, corner: 0.985, brake: 0.9, on: 0 }
+  ];
+  K.COLORS = ['#ff4b3e', '#ffc21a', '#29c7ac', '#ff7bbd', '#9b6bff', '#ff8a1f', '#5cc2ff', '#b5e04a', '#e8e4da', '#3f6bff', '#c98a4b', '#00b86b'];
+  K.colorOf = id => K.COLORS[(id - 1) % K.COLORS.length];
+})(window.K = window.K || {});

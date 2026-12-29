@@ -1,0 +1,241 @@
+// Bot sürücüler. Sadece hostta çalışır ve yalnızca direksiyon ile gaz üretir;
+// fizik, hız ve araç özellikleri oyuncularla aynıdır.
+(function (K) {
+  'use strict';
+  const C = K.CFG, DT = C.TICK * 2, clamp = K.clamp;
+  const hyp = Math.hypot, aim = (c, x, y) => K.angDiff(Math.atan2(y - c.y, x - c.x), c.a);
+
+  // Her botun huyu farklı: şeridi, dikkati, tepki süresi
+  function mind(game, p) {
+    if (p.ai && p.ai.round === game.round) return p.ai;
+    return p.ai = {
+      round: game.round, late: 4 + Math.floor(Math.random() * 6), queue: [], lane: Math.random() * 2 - 1,
+      nap: 4 + Math.random() * 8, napLeft: 0, slow: 0, back: 0, side: 1, seg: 0, path: null, node: null, next: null, lost: 0
+    };
+  }
+
+  // ---------- Pist ----------
+  // Takımın baştan sona izleyeceği orta çizgi ve her kontrol noktasının çizgideki yeri
+  function makePath(map, team) {
+    const legs = map.mode === 'yuzyuze' ? C.F2F_LEGS : 1, path = [], line = map.line.slice();
+    // Her çatalda kolunu seçer: üçte biri hızlı ama dar olana girer
+    for (const f of (map.forks || []).slice().reverse()) if (Math.random() < 0.35) line.splice(f.from, f.n, ...f.quick);
+    for (let l = 0, f = !team; l < legs; l++, f = !f) for (const q of f ? line : line.slice().reverse()) {
+      const o = path[path.length - 1];
+      if (!o || o.x !== q.x || o.y !== q.y) path.push(q);
+    }
+    const a = path[path.length - 2], b = path[path.length - 1], n = hyp(b.x - a.x, b.y - a.y) || 1;
+    path.push({ x: b.x + (b.x - a.x) / n * 300, y: b.y + (b.y - a.y) / n * 300 });
+    let j = 0;
+    path.at = map.routes[team].map(c => {
+      for (; j < path.length - 1; j++) {
+        const p = path[j], q = path[j + 1], u = hyp(c.x - p.x, c.y - p.y), w = hyp(c.x - q.x, c.y - q.y);
+        if (u < 1 || (u + w - hyp(q.x - p.x, q.y - p.y) < 0.01 && w > 1)) return j;
+      }
+      return path.length - 2;
+    });
+    return path;
+  }
+
+  function race(game, p, ai) {
+    const c = p.car, map = game.map, P = ai.path || (ai.path = makePath(map, c.team));
+    const from = P.at[c.cp], to = Math.max(from, P.at[Math.min(c.cp + 1, P.at.length - 1)]);
+    let best = 1e18, seg = from, tt = 0;
+    for (let k = from; k <= to; k++) {
+      const dx = P[k + 1].x - P[k].x, dy = P[k + 1].y - P[k].y, t = clamp(((c.x - P[k].x) * dx + (c.y - P[k].y) * dy) / (dx * dx + dy * dy || 1), 0, 1);
+      const d = (c.x - P[k].x - dx * t) ** 2 + (c.y - P[k].y - dy * t) ** 2;
+      if (d < best - 1) { best = d; seg = k; tt = t; }
+    }
+    const ahead = m => {
+      let k = seg, t = tt;
+      for (; k <= P.length - 2; k++, t = 0) {
+        const l = hyp(P[k + 1].x - P[k].x, P[k + 1].y - P[k].y);
+        if (l * (1 - t) >= m || k === P.length - 2) { t = Math.min(1, t + m / l); break; }
+        m -= l * (1 - t);
+      }
+      const dx = P[k + 1].x - P[k].x, dy = P[k + 1].y - P[k].y, l = hyp(dx, dy) || 1;
+      return { x: P[k].x + dx * t, y: P[k].y + dy * t, ux: dx / l, uy: dy / l };
+    };
+    const speed = hyp(c.vx, c.vy), q = ahead(80 + speed * 0.2);
+    // Karşılıklı yarışta herkes kendi sağından gider, parkurda herkesin şeridi başka
+    let off = map.mode === 'yuzyuze' ? 34 + ai.lane * 12 : ai.lane * 24;
+    const things = map.circles.map(o => {
+      const d = hyp(o.x - c.x, o.y - c.y);
+      return d < 560 && Math.abs(o.k - K.bolum(map, c)) <= 1 ? Object.assign({ r: o.r }, K.circleAt(o, game.time + d / Math.max(speed, 120))) : null;
+    }).filter(Boolean);
+    if (map.mode === 'yuzyuze') for (const e of game.players.values()) if (e !== p && e.car && e.car.team !== c.team && !e.car.fall) things.push({ x: e.car.x + e.car.vx * 0.3, y: e.car.y + e.car.vy * 0.3, r: 20 });
+    let close = 1e9;
+    for (const o of things) {
+      const dx = o.x - c.x, dy = o.y - c.y, s = dx * q.ux + dy * q.uy;
+      if (s < 5 || s > 360 || s > close) continue;
+      const t = (o.x - q.x) * -q.uy + (o.y - q.y) * q.ux, need = o.r + 34;   // engelin çizgiye göre yanı
+      if (Math.abs(t - off) < need) { close = s; off = t + (off >= t ? need : -need); if (Math.abs(off) > 78) off = t - Math.sign(off) * need; }
+    }
+    const a = aim(c, q.x - q.uy * off, q.y + q.ux * off);
+    // İlerideki virajın kaldıracağı hıza, frene yetecek mesafeden başlayarak in
+    let gas = Math.abs(a) > 1 && speed > 150 ? -0.6 : 1, once = q;
+    for (let d = 170; d < 260 + speed * speed / (C.BRAKE * 1.5); d += 110) {
+      const u = ahead(d), kivrim = Math.abs(K.angDiff(Math.atan2(u.uy, u.ux), Math.atan2(once.uy, once.ux))) / 110; once = u;
+      if (kivrim < 2e-4) continue;
+      const izin = Math.sqrt(C.GRIP * 0.95 / kivrim + 1.4 * C.BRAKE * Math.max(0, d - 130));
+      if (speed > izin) gas = Math.min(gas, speed > izin * 1.06 ? -0.8 : 0);
+    }
+    // Çok öne geçen bot gazı kısar; geride kalan hızlanmaz, hile yok
+    const people = [...game.players.values()].filter(o => !o.bot && o.online && o.car && !o.car.done);
+    if (gas > 0 && people.length) {
+      const lead = K.raceProgress(c, map) - Math.max(...people.map(o => K.raceProgress(o.car, map)));
+      if (lead > 1) gas = clamp(1 - (lead - 1) * 0.2, 0.62, 1);
+    }
+    return [clamp(a * 3, -1, 1), gas];
+  }
+
+  // ---------- Sumo ----------
+  function sumo(game, p, ai) {
+    const c = p.car, map = game.map, R = K.sumoRadius(game.elapsed), speed = hyp(c.vx, c.vy), out = c.x * c.vx + c.y * c.vy > 0;
+    const nx = c.x + c.vx * 0.5, ny = c.y + c.vy * 0.5, edge = hyp(nx, ny), hole = (map.hole || 0) * R, at = Math.atan2(c.y, c.x);
+    // Halkada güvenli yer orta çizgi: oraya gidiş yönünde biraz ileriden katılır
+    const ring = t => [Math.cos(t) * (R + hole) / 2, Math.sin(t) * (R + hole) / 2];
+    const home = hole ? ring(at + (c.x * Math.sin(c.a) - c.y * Math.cos(c.a) < 0 ? -0.6 : 0.6)) : [0, 0];
+    const inside = hole && edge < hole + 34, soon = !K.sumoFloor(map, c.x, c.y, game.elapsed + 1.4) || !K.sumoFloor(map, nx, ny, game.elapsed + 0.9);
+    if (edge > R - 34 || inside || soon) {   // bu hızla düşecek: güvenli yere dön, boşluğa gidiyorsa frene bas
+      const a = aim(c, home[0], home[1]);
+      return [clamp(a * 3, -1, 1), (inside ? !out : out) && Math.abs(a) > 0.5 && speed > 70 ? -1 : 1];
+    }
+    let foe = null, d = 1e9;
+    for (const o of game.players.values()) if (o !== p && o.car && !o.car.fall && !o.car.out) {
+      const m = hyp(o.car.x - c.x, o.car.y - c.y) - hyp(o.car.x, o.car.y) * 0.5;   // kenara yakın olan daha çekici
+      if (m < d) { d = m; foe = o.car; }
+    }
+    if (!foe) return [clamp(aim(c, 0, 0) * 2, -1, 1), 0.4];
+    // Rakibin iç tarafından gelirse darbe onu dışarı atar
+    const fr = hyp(foe.x, foe.y) || 1, gap = hyp(foe.x - c.x, foe.y - c.y), t = clamp(gap / 260, 0, 0.7);
+    if (hole) {   // arada boşluk varsa halkanın çevresinden dolan
+      const dx = foe.x - c.x, dy = foe.y - c.y, u = clamp(-(c.x * dx + c.y * dy) / (gap * gap || 1), 0, 1);
+      if (hyp(c.x + dx * u, c.y + dy * u) < hole + 40) {
+        const q = ring(at + clamp(K.angDiff(Math.atan2(foe.y, foe.x), at), -0.7, 0.7)), w = aim(c, q[0], q[1]);
+        return [clamp(w * 3, -1, 1), Math.abs(w) > 1.3 && speed > 120 ? -0.4 : 0.8];
+      }
+    }
+    const inner = gap > 110 && hyp(c.x, c.y) > fr && fr - 60 > hole + 30 ? 60 : 0;
+    const a = aim(c, foe.x + foe.vx * t - foe.x / fr * inner, foe.y + foe.vy * t - foe.y / fr * inner);
+    return [clamp(a * 3, -1, 1), Math.abs(a) > 1.3 && speed > 120 ? -0.4 : 1];
+  }
+
+  // ---------- Şehir ----------
+  const open = (map, x1, y1, x2, y2) => {   // arada bina yoksa true
+    const n = Math.ceil(hyp(x2 - x1, y2 - y1) / 22);
+    for (let i = 1; i <= n; i++) {
+      const x = x1 + (x2 - x1) * i / n, y = y1 + (y2 - y1) * i / n;
+      for (const b of map.rects) if (x > b.x - 21 && x < b.x + b.w + 21 && y > b.y - 21 && y < b.y + b.h + 21) return false;
+    }
+    return true;
+  };
+
+  // Her kavşağın komşuları: arası açık olan en yakın kavşaklar, dört yönde birer tane
+  const roads = new WeakMap();
+  function around(map, node) {
+    if (!roads.has(map)) roads.set(map, map.crossings.map((a, i) => {
+      const side = [null, null, null, null];
+      map.crossings.forEach((b, j) => {
+        const dx = b.x - a.x, dy = b.y - a.y, d = hyp(dx, dy), k = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 0 : 1) : (dy > 0 ? 2 : 3);
+        if (i !== j && d < map.pitch * 1.6 && (!side[k] || d < side[k].d) && open(map, a.x, a.y, b.x, b.y)) side[k] = { j, d };
+      });
+      return side.filter(Boolean).map(o => o.j);
+    }));
+    return roads.get(map)[node];
+  }
+
+  function nearest(map, x, y) {
+    let best = 0, d = 1e18;
+    map.crossings.forEach((q, i) => { const m = (q.x - x) ** 2 + (q.y - y) ** 2; if (m < d) { d = m; best = i; } });
+    return best;
+  }
+  // Sokakta yürüme uzaklığı: ızgarada yatay + dikey
+  const street = (a, b) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+
+  function pick(map, c, from, prev, score) {
+    let best = from, top = -1e18;
+    for (const n of around(map, from)) {
+      const q = map.crossings[n], o = map.crossings[from];
+      const dir = Math.atan2(q.y - o.y, q.x - o.x), was = prev === null ? c.a : Math.atan2(o.y - map.crossings[prev].y, o.x - map.crossings[prev].x);
+      const v = score(q, n) - Math.abs(K.angDiff(dir, was)) * 180 - (n === prev ? 430 : 0);
+      if (v > top) { top = v; best = n; }
+    }
+    return best;
+  }
+
+  function city(game, p, ai) {
+    const c = p.car, map = game.map, X = map.crossings, speed = hyp(c.vx, c.vy), thief = p.id === game.runnerId;
+    const run = game.players.get(game.runnerId), cops = game.cops().map(o => o.car);
+    let score;
+    if (thief) {
+      // Polislerin uzak kaldığı, haritanın ucuna sıkışmayan sokağı seç
+      const m = map.size / 2;
+      score = q => {
+        const d = cops.map(o => street({ x: o.x + o.vx * 0.6, y: o.y + o.vy * 0.6 }, q)).sort((a, b) => a - b);
+        return Math.min(d[0] === undefined ? 3300 : d[0], 2500) + 0.25 * Math.min(d[1] === undefined ? 2500 : d[1], 2500) - hyp(q.x - m, q.y - m) * 0.22
+          - (cops.some(o => street(o, q) < street(c, q)) ? 1300 : 0);   // polis oraya önce varır
+      };
+    } else {
+      if (!run || !run.car) return [0, 0];
+      const t = run.car, gap = hyp(t.x - c.x, t.y - c.y), lead = clamp(gap / 560, 0, 1.1);
+      const near = { x: t.x + t.vx * lead * 0.6, y: t.y + t.vy * lead * 0.6 };
+      // En yakın bir iki bot kovalar, ötekiler uzakta bekler; hepsi birden sıkıştırınca kaçış kalmıyor
+      const rank = [...game.players.values()].filter(o => o !== p && o.bot && o.car && o.id !== run.id && hyp(o.car.x - t.x, o.car.y - t.y) < gap).length, far = rank >= C.BOT_HUNT[Math.min(cops.length, C.BOT_HUNT.length) - 1];
+      if (!far && gap < 1700 && open(map, c.x, c.y, near.x, near.y)) {   // görüyorsa doğrudan üstüne
+        ai.node = null;
+        const a = aim(c, near.x, near.y);
+        return [clamp(a * 2.6, -1, 1), Math.abs(a) > 1 && speed > 200 ? -0.6 : gap < 60 && speed > hyp(t.vx, t.vy) + 60 ? 0 : 1];
+      }
+      // Herkes aynı yerden gelmesin: bazıları hırsızın gideceği yeri keser
+      const s = far ? 0 : (1 + ai.lane) * 1.1, cut = { x: clamp(t.x + t.vx * s, 0, map.size), y: clamp(t.y + t.vy * s, 0, map.size) };
+      score = q => -street(q, cut) - (far && hyp(q.x - t.x, q.y - t.y) < C.BOT_KEEP ? 4000 : 0);
+    }
+    ai.lost += DT;
+    if (ai.node === null || ai.lost > 5) {   // sokağa çık: en yakın, önü açık kavşak
+      const near = nearest(map, c.x, c.y), all = [near, ...around(map, near)].filter(n => open(map, c.x, c.y, X[n].x, X[n].y));
+      let top = -1e18; ai.node = near;
+      for (const n of all) { const v = score(X[n]) - hyp(X[n].x - c.x, X[n].y - c.y) - Math.abs(aim(c, X[n].x, X[n].y)) * 260; if (v > top) { top = v; ai.node = n; } }
+      ai.prev = null; ai.lost = 0;
+      ai.next = pick(map, c, ai.node, null, score);
+    }
+    let q = X[ai.node], d = hyp(q.x - c.x, q.y - c.y);
+    if (d < 100) {
+      const old = ai.node;
+      ai.node = ai.next; ai.prev = old; ai.lost = 0;
+      ai.next = pick(map, c, ai.node, old, score);
+      q = X[ai.node]; d = hyp(q.x - c.x, q.y - c.y);
+    } else if (d > 170 && game.tickNo % 20 === p.id % 20) ai.next = pick(map, c, ai.node, ai.prev, score);
+    const n = X[ai.next], turn = Math.abs(K.angDiff(Math.atan2(n.y - q.y, n.x - q.x), Math.atan2(q.y - c.y, q.x - c.x)));
+    const a = aim(c, q.x, q.y), slow = turn > 0.6 ? (thief ? 145 : 165) : 520, need = Math.max(0, speed * speed - slow * slow) / (2 * C.BRAKE * 0.8);
+    let gas = d - 100 < need ? -0.8 : 1;
+    if (Math.abs(a) > 0.9 && speed > 170) gas = -0.7;
+    return [clamp(a * 2.6, -1, 1), gas];
+  }
+
+  // [direksiyon, gaz]
+  K.botInput = function (game, p) {
+    const c = p.car;
+    if (!c || c.done || c.out || c.fall > 0) return K.NEUTRAL;
+    const ai = mind(game, p), speed = hyp(c.vx, c.vy);
+
+    // Bir yere dayanıp kaldıysa geri çık
+    if (ai.back > 0) {
+      ai.back -= DT;
+      return [-ai.side, -1];
+    }
+    ai.slow = speed < 28 && c.z <= 0 ? ai.slow + DT : 0;
+    if (ai.slow > 1.1) { ai.slow = 0; ai.back = 0.8 + Math.random() * 0.4; ai.queue.length = 0; ai.node = null; return [0, -1]; }
+
+    const want = game.mode === 'sumo' ? sumo(game, p, ai) : game.mode === 'kovalama' ? city(game, p, ai) : race(game, p, ai);
+    if (Math.abs(want[0]) > 0.2) ai.side = Math.sign(want[0]);
+
+    // İnsan gibi: gördüğüne biraz geç tepki verir, arada dalar
+    ai.queue.push(want);
+    let out = ai.queue.length > ai.late ? ai.queue.shift() : want;
+    ai.nap -= DT;
+    if (ai.nap <= 0) { ai.nap = 5 + Math.random() * 9; ai.napLeft = 0.2 + Math.random() * 0.3; ai.lane = clamp(ai.lane + Math.random() - 0.5, -1, 1); }
+    if (ai.napLeft > 0) { ai.napLeft -= DT; out = [out[0] * 0.35, Math.max(0, out[1])]; }
+    return out;
+  };
+})(window.K = window.K || {});

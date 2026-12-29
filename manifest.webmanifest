@@ -1,0 +1,11 @@
+{
+  "name": "KOD - Kings of Downtown",
+  "short_name": "KOD",
+  "lang": "tr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "background_color": "#12141f",
+  "theme_color": "#12141f",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}

@@ -1,0 +1,355 @@
+// Araba modelleri. Hepsi kodla üretilir ve özgündür: ölçüler gerçek araba sınıflarından,
+// biçim hiçbir markanın modelinden değil. Burun +X yönünde, zemin y = 0.
+// Gövde, boy boyunca dizilen kesitlerden oluşan kıvrımlı tek yüzeydir.
+(function (K) {
+  'use strict';
+  const T = window.THREE;
+  if (!T) return;
+
+  // w yarım en, wr tekerlek yarıçapı, on/arka aks yeri, alt gövdenin yerden yüksekliği
+  // omuz: yan yüzeyin üst çizgisi, ust: ortadan geçen üst çizgi [x, y]
+  // cam: arka cam altı, tavan arkası, tavan önü, ön cam altı (x). direk: kapı direkleri (x)
+  const CARS = K.CARS = [
+    { // Spor
+      w: 11, wr: 4.2, on: 14.8, arka: -14.4, alt: 1.9, bas: -23.6, son: 23.2, sis: 1.5,
+      omuz: [[-23.6, 9.7], [-14.4, 10.7], [-4, 9.7], [6, 9.1], [14.8, 9.7], [20, 8.1], [23.2, 6.6]],
+      ust: [[-23.6, 10.5], [-19.5, 11.2], [-9, 13.4], [-2.5, 14.2], [2.5, 13.9], [12, 10], [17, 9.6], [23.2, 7]],
+      cam: [-18.5, -6, 2, 11.6], direk: [-4.6], kapi: [8.2, -5.6]
+    },
+    { // Kas
+      w: 11.2, wr: 4.4, on: 16, arka: -14.8, alt: 2.2, bas: -25, son: 24.6, sis: 0.9,
+      omuz: [[-25, 10.7], [-15, 11.8], [-7, 10.9], [4, 10.6], [16, 11], [24.6, 10.1]],
+      ust: [[-25, 11.3], [-20, 12.2], [-10.5, 15.7], [-5, 16.4], [-0.5, 16.2], [7.4, 12.1], [16, 12.1], [22.5, 11.5], [24.6, 10.6]],
+      cam: [-19, -9.5, -0.8, 7.3], direk: [-6.8], kapi: [5.4, -7.6]
+    },
+    { // Sedan
+      w: 10.7, wr: 4.2, on: 15.8, arka: -15.2, alt: 2.2, bas: -24.4, son: 23.8, sis: 1.3,
+      omuz: [[-24.4, 11], [-15, 11.5], [0, 10.9], [14, 10.5], [20, 9.8], [23.8, 8.7]],
+      ust: [[-24.4, 11.6], [-19.5, 12.4], [-10, 16.5], [-3.5, 17.4], [3, 17.1], [11.4, 11.8], [18, 11.1], [23.8, 9.1]],
+      cam: [-19, -10, 2.6, 11.2], direk: [-3.2, -12.6], kapi: [7.6, -3.2, -12.4]
+    },
+    { // SUV
+      w: 11.4, wr: 4.9, on: 15.8, arka: -15.4, alt: 3.2, bas: -24.6, son: 24, sis: 1,
+      omuz: [[-24.6, 13.2], [0, 12.8], [15.8, 12.8], [24, 11.9]],
+      ust: [[-24.6, 13.9], [-24.1, 15.6], [-22, 21], [-12, 22], [1, 21.7], [11.3, 14.2], [18, 13.8], [24, 12.4]],
+      cam: [-24.3, -22, 1.6, 11], direk: [-3.4, -13.6], kapi: [7.4, -3.4, -13]
+    },
+    { // Pikap
+      w: 11.5, wr: 5, on: 17, arka: -16.6, alt: 3.8, bas: -26.6, son: 25.8, sis: 0.7, kasa: [-25.4, -6.4],
+      omuz: [[-26.6, 13.8], [-6, 13.8], [17, 13.4], [25.8, 12.7]],
+      ust: [[-26.6, 14.2], [-5.8, 14.2], [-5.2, 14.7], [-4.1, 21], [0, 22.2], [5.4, 21.9], [13.6, 14.8], [20, 14.5], [25.8, 13.3]],
+      cam: [-5.3, -3.9, 5.8, 13.4], direk: [2.2], kapi: [9.8, 2.2, -4.6]
+    }
+  ];
+  const KOYU = '#14161a', PLASTIK = '#23262b', CAM = '#0a0e13', KROM = '#c9ced4', BEYAZ = '#e9ebee', ON = '#fff4dc', STOP = '#8f0b0b';
+
+  const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const yumusak = t => (t = clamp(t, 0, 1), t * t * (3 - 2 * t));
+
+  // Noktalardan taşmadan geçen yumuşak eğri
+  function egri(p) {
+    const n = p.length, d = [], m = [];
+    for (let i = 0; i < n - 1; i++) d.push((p[i + 1][1] - p[i][1]) / (p[i + 1][0] - p[i][0]));
+    for (let i = 0; i < n; i++) m.push(i === 0 ? d[0] : i === n - 1 ? d[n - 2] : d[i - 1] * d[i] <= 0 ? 0 : 2 * d[i - 1] * d[i] / (d[i - 1] + d[i]));
+    return x => {
+      let i = 0;
+      while (i < n - 2 && x > p[i + 1][0]) i++;
+      const h = p[i + 1][0] - p[i][0], t = clamp((x - p[i][0]) / h, 0, 1), t2 = t * t, t3 = t2 * t;
+      return (2 * t3 - 3 * t2 + 1) * p[i][1] + (t3 - 2 * t2 + t) * h * m[i] + (3 * t2 - 2 * t3) * p[i + 1][1] + (t3 - t2) * h * m[i + 1];
+    };
+  }
+
+  // Parçaları tek geometride toplar, her parçanın rengi köşelerde durur
+  function merge(list) {
+    const pos = [], nor = [], col = [], c = new T.Color();
+    for (const [geo, color] of list) {
+      const g = geo.index ? geo.toNonIndexed() : geo;
+      for (const v of g.attributes.position.array) pos.push(v);
+      for (const v of g.attributes.normal.array) nor.push(v);
+      c.set(color);
+      for (let i = 0; i < g.attributes.position.count; i++) col.push(c.r, c.g, c.b);
+    }
+    const out = new T.BufferGeometry();
+    out.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+    out.setAttribute('normal', new T.Float32BufferAttribute(nor, 3));
+    out.setAttribute('color', new T.Float32BufferAttribute(col, 3));
+    return out;
+  }
+  const box = (x, y, z, l, h, w) => new T.BoxGeometry(l, h, w).translate(x, y, z);
+  const boru = (r, l, n) => new T.CylinderGeometry(r, r, l, n || 8);
+  const top = (x, y, z, l, h, w) => new T.SphereGeometry(1, 8, 5).scale(l, h, w).translate(x, y, z);
+
+  // Yan yüzeyin yükseklik adımları ve o yükseklikteki en
+  const U = [0, 0.1, 0.27, 0.45, 0.62, 0.67, 0.85, 1];
+  const yanEn = egri([[0, 0.9], [0.1, 0.955], [0.45, 1], [0.62, 0.995], [0.67, 0.972], [0.85, 0.955], [1, 0.925]]);
+  const onEgim = egri([[0, -1.1], [0.27, 0], [0.62, -0.15], [0.85, -0.7], [1, -1.6]]);
+  const arkaEgim = egri([[0, -1.8], [0.27, 0], [0.67, -0.1], [0.85, -0.5], [1, -1.1]]);
+
+  function yuzey(s) {
+    const omuz = egri(s.omuz), ust = egri(s.ust), R = s.wr + 0.65, tavan = Math.max(...s.ust.map(p => p[1])), boy = tavan - omuz(0);
+    const en = egri([[s.bas, 0.86], [s.bas + 2.4, 0.95], [s.bas + 9, 1], [s.son - 11, 1], [s.son - 3, 0.93], [s.son, 0.82]]);
+    const W = x => s.w * en(x);
+    // Uçlar düz kesilmez: ortası öne taşar, altı ve üstü içeri çekilir
+    const bur = (x, y, z, u) => {
+      const f = yumusak((x - s.son + 6) / 6), r = yumusak((s.bas + 6 - x) / 6), k = 1 - (z / W(x)) ** 2;
+      return [x + f * (s.sis * k + onEgim(u)) - r * (s.sis * 0.8 * k + arkaEgim(u)), y, z];
+    };
+    const zYan = (x, y, u) => {
+      let z = W(x) * yanEn(u);
+      for (const a of [s.on, s.arka]) { const d = Math.hypot(x - a, y - s.wr) - R; z += 0.5 * Math.exp(-(d * d) / 2.2); } // çamurluk şişkinliği
+      return z;
+    };
+    const kemer = x => { for (const a of [s.on, s.arka]) { const d = Math.abs(x - a); if (d < R) return s.wr + Math.sqrt(R * R - d * d); } return 0; };
+    const yan = (x, u) => { const y = lerp(s.alt, omuz(x), u); return bur(x, y, zYan(x, y, u), u); };
+    const uc = (on, f, u) => { const x = on ? s.son : s.bas, y = lerp(s.alt, omuz(x), u); return bur(x, y, zYan(x, y, u) * f, u); };
+    const kasada = x => s.kasa && x > s.kasa[0] && x < s.kasa[1];
+    // Üst kesit: omuzdan ortaya 7 nokta. k: 0 kaput, 1 kabin
+    const kesit = x => {
+      const w = W(x), y0 = omuz(x), yc = ust(x), h = Math.max(0.2, yc - y0), k = yumusak((h - 1.4) / (boy * 0.3));
+      if (kasada(x)) return [[0.9, 0.25], [0.88, 0.4], [0.85, 0.4], [0.84, -5.6], [0.6, -5.6], [0.3, -5.6], [0, -5.6]].map(([a, b]) => [a * w, y0 + b]);
+      const z2 = 0.875 * w - 0.27 * h, z3 = z2 - 0.7;
+      const kaput = [[0.9, 0.22], [0.87, 0.4], [0.84, 0.55], [0.79, 0.7], [0.55, 0.9], [0.28, 0.98], [0, 1]].map(([a, b]) => [a * w, y0 + b * h]);
+      const kabin = [[0.905 * w, y0 + 0.25], [0.88 * w, y0 + 0.6], [z2, yc - 1.25], [z3, yc - 0.55], [z3 * 0.66, yc - 0.2], [z3 * 0.33, yc - 0.05], [0, yc]];
+      return kaput.map((p, i) => [lerp(p[0], kabin[i][0], k), lerp(p[1], kabin[i][1], k)]);
+    };
+    const ustY = (x, z) => { const q = kesit(x); for (let i = 1; i < q.length; i++) if (z >= q[i][0]) return lerp(q[i][1], q[i - 1][1], (z - q[i][0]) / (q[i - 1][0] - q[i][0] || 1)); return q[6][1]; };
+    return { s, R, omuz, W, yan, uc, kesit, bur, kemer, zYan, kasada, ustY, tavan };
+  }
+
+  // Yarım yüzeyi kurar, normalleri birlikte hesaplar, sonra aynalayıp malzemelere ayırır
+  function govde(f, listeler) {
+    const s = f.s, xs = [], onemli = [s.bas, s.son];
+    for (const a of [s.on, s.arka]) for (const k of [-1, 1]) { onemli.push(a + k * (f.R + 0.03)); for (const c of [0.9998, 0.95, 0.82, 0.62, 0.34]) onemli.push(a + k * f.R * c); onemli.push(a); }
+    onemli.push(...s.cam); for (const d of s.direk) onemli.push(d - 0.55, d + 0.55);
+    if (s.kasa) for (const k of s.kasa) onemli.push(k - 0.03, k + 0.03);
+    onemli.sort((a, b) => a - b);
+    for (const x of onemli) {
+      const o = xs[xs.length - 1];
+      if (o !== undefined && x - o < 0.04) continue;
+      if (o !== undefined && x - o > 2.6) { const n = Math.ceil((x - o) / 2.6); for (let i = 1; i < n; i++) xs.push(o + (x - o) * i / n); }
+      xs.push(x);
+    }
+    f.xs = xs;
+    const V = [], yuz = [], ekle = p => V.push(p) - 1, ring = [];
+    for (const x of xs) {
+      const alt = Math.max(s.alt, f.kemer(x)), y1 = f.omuz(x), row = [];
+      for (const u of U) { const y = Math.max(alt, lerp(s.alt, y1, u)), v = (y - s.alt) / (y1 - s.alt); row.push(ekle(f.bur(x, y, f.zYan(x, y, v), v))); }
+      for (const [z, y] of f.kesit(x)) row.push(ekle(f.bur(x, y, z, 1)));
+      ring.push(row);
+    }
+    const quad = (a, b, c, d, m, ters) => { if (ters) yuz.push([a, c, b, m], [a, d, c, m]); else yuz.push([a, b, c, m], [a, c, d, m]); };
+    const [c0, c1, c2, c3] = s.cam, yuk = x => f.kesit(x)[6][1] - f.omuz(x);
+    for (let i = 0; i < xs.length - 1; i++) {
+      const x = (xs[i] + xs[i + 1]) / 2, kabin = x > c0 && x < c3;
+      for (let j = 0; j < 14; j++) {
+        let m = 'boya';
+        if (j === 0) m = 'plastik';
+        else if (f.kasada(x) && j >= 9) m = 'plastik';
+        else if (kabin && j === 8 && yuk(x) > 1.6) m = 'plastik';           // cam altı fitili
+        else if (kabin && j === 9 && yuk(x) > 1.9) m = s.direk.some(d => Math.abs(x - d) < 0.55) ? 'plastik' : 'cam';
+        else if (j >= 11 && (x > c2 && x < c3 || x > c0 && x < c1)) m = 'cam';
+        quad(ring[i][j], ring[i + 1][j], ring[i + 1][j + 1], ring[i][j + 1], m);
+      }
+    }
+    // Ön ve arka yüz
+    for (const on of [false, true]) {
+      const r = ring[on ? xs.length - 1 : 0], x = on ? s.son : s.bas, q = f.kesit(x), z1 = f.zYan(x, f.omuz(x), 1), kol = [r.slice(0, 8)];
+      for (let c = 0; c < 7; c++) kol.push(U.map(u => ekle(f.uc(on, Math.min(0.998, q[c][0] / z1), u))));
+      for (let c = 0; c < 7; c++) for (let j = 0; j < 7; j++) quad(kol[c][j], kol[c + 1][j], kol[c + 1][j + 1], kol[c][j + 1], j === 0 ? 'plastik' : 'boya', !on);
+      quad(kol[0][7], kol[1][7], r[8], r[8], 'boya', !on);
+      for (let c = 1; c < 7; c++) quad(kol[c][7], kol[c + 1][7], r[8 + c], r[7 + c], 'boya', !on);
+    }
+    const N = V.map(() => [0, 0, 0]);
+    for (const [a, b, c] of yuz) {
+      const [p, q, r] = [V[a], V[b], V[c]], u = [q[0] - p[0], q[1] - p[1], q[2] - p[2]], v = [r[0] - p[0], r[1] - p[1], r[2] - p[2]];
+      const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+      for (const i of [a, b, c]) for (let k = 0; k < 3; k++) N[i][k] += n[k];
+    }
+    N.forEach((n, i) => { if (Math.abs(V[i][2]) < 1e-4) n[2] = 0; const l = Math.hypot(...n) || 1; for (let k = 0; k < 3; k++) n[k] /= l; });
+    const cik = {};
+    for (const [a, b, c, m] of yuz) {
+      const o = cik[m] || (cik[m] = { p: [], n: [] });
+      for (const i of [a, b, c]) { o.p.push(...V[i]); o.n.push(...N[i]); }
+      for (const i of [a, c, b]) { o.p.push(V[i][0], V[i][1], -V[i][2]); o.n.push(N[i][0], N[i][1], -N[i][2]); }
+    }
+    for (const m in cik) {
+      const g = new T.BufferGeometry();
+      g.setAttribute('position', new T.Float32BufferAttribute(cik[m].p, 3));
+      g.setAttribute('normal', new T.Float32BufferAttribute(cik[m].n, 3));
+      listeler[m === 'boya' ? 'paint' : m === 'cam' ? 'gloss' : 'detail'].push([g, m === 'boya' ? '#ffffff' : m === 'cam' ? CAM : PLASTIK]);
+    }
+  }
+
+  // Yüzeye oturan ince parça (far, ızgara, kapı çizgisi). yon dışarıyı gösterir; iki yana da konur
+  function yama(liste, renk, nu, nv, fn, yon, pay, tek) {
+    const p = [], ix = [];
+    for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) { const q = fn(i / nu, j / nv); p.push(q[0] + yon[0] * pay, q[1] + yon[1] * pay, q[2] + yon[2] * pay); }
+    for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) { const a = i * (nv + 1) + j; ix.push(a, a + nv + 1, a + nv + 2, a, a + nv + 2, a + 1); }
+    let g = new T.BufferGeometry();
+    g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); g.setIndex(ix); g.computeVertexNormals();
+    const n = g.attributes.normal, k = nv + 2 < n.count ? nv + 2 : 0;
+    if (n.getX(k) * yon[0] + n.getY(k) * yon[1] + n.getZ(k) * yon[2] < 0) { for (let i = 0; i < ix.length; i += 3) [ix[i + 1], ix[i + 2]] = [ix[i + 2], ix[i + 1]]; g.setIndex(ix); g.computeVertexNormals(); }
+    g = g.toNonIndexed();
+    liste.push([g, renk]);
+    if (tek) return;
+    const a = g.clone(), ap = a.attributes.position, an = a.attributes.normal;
+    for (const t of [ap, an]) for (let i = 0; i < t.count; i += 3) {
+      const o = [0, 2, 1].map(q => [t.getX(i + q), t.getY(i + q), -t.getZ(i + q)]);
+      o.forEach((v, q) => t.setXYZ(i + q, ...v));
+    }
+    liste.push([a, renk]);
+  }
+
+  const cache = new Map();
+  K.carModel = function (veh, police) {
+    const key = veh + (police ? 'p' : '');
+    if (cache.has(key)) return cache.get(key);
+    const s = CARS[veh], f = yuzey(s), L = { paint: [], detail: [], gloss: [], glow: [], stop: [] };
+    const { paint, detail, gloss, glow, stop } = L;
+    govde(f, L);
+    const uc = (on, liste, renk, f0, f1, u0, u1, pay) => yama(liste, renk, f1 === 0 || f0 - f1 > 0.3 ? 5 : 3, 2, (a, b) => f.uc(on, lerp(f0, f1, a), lerp(u0, u1, b)), [on ? 1 : -1, 0, 0], pay || 0.1);
+    const adim = (a, b, ara) => [a, ...ara.filter(v => v > a + 1e-3 && v < b - 1e-3), b];
+    const yan = (liste, renk, x0, x1, u0, u1, pay) => {
+      const xs = adim(x0, x1, f.xs), us = adim(u0, u1, U);
+      yama(liste, renk, xs.length - 1, us.length - 1, (a, b) => f.yan(xs[Math.round(a * (xs.length - 1))], us[Math.round(b * (us.length - 1))]), [0, 0, 1], pay || 0.08);
+    };
+    const ust = (liste, renk, x0, x1, z0, z1, pay) => yama(liste, renk, Math.ceil(Math.abs(x1 - x0) / 1.6), 2, (a, b) => { const x = lerp(x0, x1, a), z = lerp(z0, z1, b); return f.bur(x, f.ustY(x, z), z, 1); }, [0, 1, 0], pay || 0.07);
+    const cift = (liste, renk, x, y, z, l, h, w) => { for (const k of [-1, 1]) liste.push([box(x, y, z * k, l, h, w), renk]); };
+
+    // Alt taban ve tekerlek yuvaları
+    detail.push([box(0, s.alt + 0.5, 0, s.son - s.bas - 6, 1, s.w * 1.5), KOYU]);
+    detail.push([box((s.on + s.arka) / 2, s.alt + 3, 0, s.on - s.arka - f.R * 2 - 0.4, 5, s.w * 1.7), KOYU]);
+    for (const a of [s.on, s.arka]) {
+      yama(detail, KOYU, 12, 1, (t, b) => { const q = Math.PI * t, x = a - Math.cos(q) * f.R, y = s.wr + Math.sin(q) * f.R, u = (y - s.alt) / (f.omuz(x) - s.alt); return [x, y, lerp(f.zYan(x, y, u), 3, b)]; }, [0, -1, 0], 0);
+      if (veh > 2) yama(detail, PLASTIK, 14, 1, (t, b) => {   // arazi araçlarında plastik çamurluk
+        const q = Math.PI * (t * 1.16 - 0.08), r = f.R + b * 0.95, x = a - Math.cos(q) * r, y = s.wr + Math.sin(q) * r, u = clamp((y - s.alt) / (f.omuz(x) - s.alt), 0, 1);
+        return [x, y, f.zYan(x, y, u)];
+      }, [0, 0, 1], 0.14);
+    }
+
+    // Kapı çizgileri, kollar, aynalar
+    for (const x of s.kapi) yan(detail, KOYU, x - 0.09, x + 0.09, 0.12, 1, 0.05, 1);
+    for (let i = 1; i < s.kapi.length; i++) {
+      yan(detail, KOYU, s.kapi[i], s.kapi[i - 1], 0.115, 0.135, 0.05, 6);
+      const x = s.kapi[i] + 1.8, p = f.yan(x, 0.79);
+      cift(gloss, veh === 2 ? KROM : KOYU, x, p[1], p[2] + 0.15, 2.2, 0.42, 0.5);
+    }
+    const ax = s.cam[3] - 3.4, ay = f.omuz(ax) + 1.5, az = f.W(ax) + 1;
+    for (const k of [-1, 1]) {
+      paint.push([top(ax, ay, az * k, 0.95, 0.95, 1.55), '#ffffff']);
+      gloss.push([box(ax - 0.75, ay, az * k, 0.5, 1.2, 2.2), '#5b6875']);
+      detail.push([box(ax + 0.1, ay - 0.75, (az - 1.2) * k, 0.7, 0.5, 2), KOYU]);
+    }
+    // Kaput kenarı, bagaj çizgisi, cam silecekleri
+    ust(detail, KOYU, s.cam[3] + 0.7, s.son - 3.2, s.w * 0.735, s.w * 0.75, 0.04);
+    for (const z of [1.4, -4.6]) detail.push([new T.BoxGeometry(0.2, 0.18, 6.2).rotateX(0.05).translate(s.cam[3] - 0.5, f.ustY(s.cam[3] - 0.5, 3) + 0.2, z + 1.5), KOYU]);
+
+    const plaka = (on, u) => { const p = f.uc(on, 0, u); detail.push([box(p[0] + (on ? 0.12 : -0.12), p[1], 0, 0.25, 1.35, 5.8), BEYAZ]); detail.push([box(p[0] + (on ? 0.26 : -0.26), p[1], 0, 0.04, 0.55, 4.2), KOYU]); };
+    const izgara = (f0, u0, u1, n, renk) => {
+      uc(true, detail, KOYU, f0, 0, u0, u1, 0.1);
+      for (let i = 1; i < n; i++) { const u = lerp(u0, u1, i / n); uc(true, gloss, renk, f0 * 0.98, 0, u - 0.012, u + 0.012, 0.2); }
+    };
+    const egzoz = (z, r) => { for (const k of [-1, 1]) { const x = f.uc(false, 0.5, 0.05)[0]; gloss.push([boru(r, 1.8).rotateZ(Math.PI / 2).translate(x + 0.2, s.alt + 0.75, z * k), KROM]); detail.push([boru(r * 0.75, 0.1).rotateZ(Math.PI / 2).translate(x - 0.75, s.alt + 0.75, z * k), '#050505']); } };
+    const far = (f0, f1, u0, u1, geri) => { uc(true, gloss, '#39424b', f0, f1, u0, u1, 0.1); yan(gloss, '#39424b', s.son - geri, s.son - 0.05, u0 + (u1 - u0) * 0.25, u1, 0.1); };
+    const mercek = (kesir, u, r) => { const p = f.uc(true, kesir, u); for (const k of [-1, 1]) { gloss.push([boru(r * 1.25, 0.35, 16).rotateZ(Math.PI / 2).translate(p[0] + 0.12, p[1], p[2] * k), KROM]); glow.push([boru(r, 0.4, 16).rotateZ(Math.PI / 2).translate(p[0] + 0.2, p[1], p[2] * k), ON]); } };
+
+    if (veh === 0) {
+      far(0.985, 0.6, 0.72, 0.93, 3.4);
+      uc(true, glow, ON, 0.96, 0.62, 0.74, 0.79, 0.2);
+      mercek(0.78, 0.855, 0.42);
+      uc(true, detail, KOYU, 0.93, 0.58, 0.14, 0.5); uc(true, detail, KOYU, 0.5, 0, 0.12, 0.42);
+      uc(true, detail, PLASTIK, 1, 0, -0.03, 0.07, 0.7);
+      uc(false, gloss, '#1a0506', 0.985, 0, 0.72, 0.9);
+      uc(false, stop, STOP, 0.96, 0, 0.77, 0.83, 0.2); yan(stop, STOP, s.bas + 0.1, s.bas + 2.6, 0.78, 0.83, 0.12);
+      uc(false, detail, KOYU, 0.93, 0, 0.02, 0.34);
+      for (const z of [1.6, 4, 6.4]) cift(detail, PLASTIK, s.bas - 0.4, s.alt + 1.1, z, 2.2, 1.9, 0.22);
+      egzoz(3, 0.75);
+      yama(detail, KOYU, 3, 2, (a, b) => f.yan(lerp(-9.3, -6, a), lerp(0.2 + 0.2 * a, 0.61, b)), [0, 0, 1], 0.14);   // yan hava girişi
+      yan(detail, KOYU, -9, 9.5, -0.04, 0.05, 0.45, 5);
+      for (const x of [-10, -12, -14]) detail.push([new T.BoxGeometry(1.1, 0.16, 9.5).rotateZ(0.42).translate(x, f.ustY(x, 1) + 0.25, 0), KOYU]);
+      for (const z of [-6.6, 6.6]) detail.push([box(-21.4, 12.2, z, 1.5, 2.6, 0.4), KOYU]);
+      detail.push([new T.BoxGeometry(3.6, 0.35, 19).rotateZ(-0.12).translate(-21.8, 13.6, 0), KOYU]);
+      cift(detail, KOYU, -21.8, 13.3, 9.5, 3.8, 1.5, 0.25);
+      plaka(false, 0.55);
+    } else if (veh === 1) {
+      izgara(0.97, 0.5, 0.92, 5, '#33383e');
+      mercek(0.8, 0.71, 1.15); mercek(0.57, 0.71, 0.75);
+      uc(true, detail, KOYU, 0.85, 0, 0.12, 0.34); uc(true, detail, PLASTIK, 1, 0, -0.03, 0.06, 0.6);
+      uc(false, detail, KOYU, 0.97, 0, 0.58, 0.9);
+      for (const k of [0.9, 0.69, 0.48]) uc(false, stop, STOP, k, k - 0.15, 0.62, 0.86, 0.2);
+      uc(false, detail, KOYU, 0.8, 0, 0.02, 0.24); egzoz(6.4, 0.85); plaka(false, 0.42);
+      for (const [a, b] of [[7.9, s.son - 1.2], [s.cam[1] + 0.4, s.cam[2] - 0.4], [s.bas + 1, s.cam[0] - 0.4]]) ust(detail, BEYAZ, a, b, 1.1, 3.6, 0.06);
+      paint.push([top(13, 12.1, 0, 5.4, 1.15, 3.4), '#ffffff']); detail.push([box(17.4, 12.55, 0, 0.8, 0.75, 4.6), KOYU]);
+      detail.push([new T.BoxGeometry(2.4, 0.5, 19).rotateZ(-0.25).translate(s.bas + 1.2, 12.1, 0), KOYU]);
+      yan(detail, KOYU, -9, 9.5, -0.04, 0.04, 0.35, 5);
+    } else if (veh === 2) {
+      izgara(0.42, 0.42, 0.86, 7, KROM);
+      far(0.985, 0.52, 0.64, 0.9, 4.2); uc(true, glow, ON, 0.96, 0.54, 0.66, 0.7, 0.2); mercek(0.8, 0.8, 0.5); mercek(0.65, 0.8, 0.5);
+      uc(true, detail, KOYU, 0.92, 0.62, 0.12, 0.32); uc(true, detail, KOYU, 0.55, 0, 0.1, 0.3);
+      uc(false, gloss, '#250607', 0.985, 0.46, 0.64, 0.9); yan(gloss, '#250607', s.bas + 0.05, s.bas + 3.4, 0.7, 0.9, 0.1);
+      uc(false, stop, STOP, 0.96, 0.48, 0.68, 0.76, 0.2); yan(stop, STOP, s.bas + 0.1, s.bas + 3, 0.72, 0.77, 0.16);
+      uc(false, gloss, KROM, 0.46, 0, 0.84, 0.88, 0.15);
+      uc(false, detail, KOYU, 0.9, 0, 0.02, 0.2); egzoz(6, 0.62); plaka(false, 0.55); plaka(true, 0.2);
+      yama(gloss, KROM, 14, 1, (a, b) => { const x = lerp(s.cam[0] + 4, s.cam[3] - 3, a), q = f.kesit(x)[1]; return [x, q[1] - 0.05 + b * 0.22, q[0] + 0.05]; }, [0, 0, 1], 0.12);
+    } else if (veh === 3) {
+      izgara(0.5, 0.45, 0.84, 5, KROM);
+      far(0.985, 0.58, 0.62, 0.84, 3.4); uc(true, glow, ON, 0.96, 0.6, 0.78, 0.82, 0.2); mercek(0.78, 0.7, 0.55);
+      uc(true, detail, PLASTIK, 1, 0, 0, 0.3, 0.25); uc(true, gloss, '#8d949c', 0.5, 0, 0.03, 0.13, 0.5);
+      uc(false, detail, PLASTIK, 1, 0, 0, 0.28, 0.3); uc(false, gloss, '#8d949c', 0.5, 0, 0.03, 0.12, 0.5);
+      uc(false, gloss, '#250607', 0.99, 0.72, 0.5, 0.99); yan(gloss, '#250607', s.bas + 0.05, s.bas + 2.4, 0.6, 0.98, 0.1);
+      uc(false, stop, STOP, 0.96, 0.75, 0.68, 0.94, 0.2); egzoz(6.6, 0.6); plaka(false, 0.55); plaka(true, 0.24);
+      yan(detail, PLASTIK, s.arka + f.R, s.on - f.R, 0, 0.17, 0.16, 6);
+      const y = f.tavan + 0.75, z = f.kesit(-10)[3][0] - 0.3;
+      for (const k of [-1, 1]) { gloss.push([box(-10.5, y, z * k, 20, 0.4, 0.55), '#7f868d']); for (const x of [-20, -10.5, -1]) detail.push([box(x, y - 0.6, z * k, 1.2, 1.2, 0.5), KOYU]); }
+      paint.push([new T.BoxGeometry(2.2, 0.4, 13).rotateZ(0.1).translate(-22.2, 21.15, 0), '#ffffff']);
+    } else {
+      izgara(0.62, 0.42, 0.9, 5, '#8d949c');
+      far(0.985, 0.66, 0.5, 0.88, 2.6); uc(true, glow, ON, 0.95, 0.68, 0.52, 0.57, 0.2); mercek(0.82, 0.72, 0.75);
+      uc(true, gloss, '#a9afb6', 1, 0, 0.08, 0.32, 0.6); uc(true, detail, KOYU, 0.5, 0, 0.13, 0.25, 0.72);
+      uc(false, gloss, '#a9afb6', 1, 0, 0.04, 0.26, 0.9);
+      uc(false, stop, STOP, 0.985, 0.84, 0.42, 0.9, 0.15); yan(stop, STOP, s.bas + 0.1, s.bas + 1.2, 0.45, 0.9, 0.12);
+      uc(false, detail, KOYU, 0.8, 0, 0.36, 0.372, 0.08); cift(detail, KOYU, s.bas - 0.35, 12, 0, 0.5, 0.7, 3);
+      plaka(false, 0.14); egzoz(7, 0.6);
+      yan(detail, PLASTIK, s.arka + f.R, s.on - f.R, -0.12, -0.02, 0.7, 6);
+      yan(detail, KOYU, -5.4, -5.1, 0.05, 1, 0.05, 1);
+    }
+
+    let isik = null;
+    if (police) {
+      // Beyaz kapılar, tepe lambası ayağı, ön koruma demiri
+      yan(detail, BEYAZ, s.kapi[2] + 0.15, s.kapi[1] - 0.12, 0.14, 0.99, 0.06, 6); yan(detail, BEYAZ, s.kapi[1] + 0.12, s.kapi[0] - 0.15, 0.14, 0.99, 0.06, 6);
+      ust(detail, BEYAZ, s.cam[1] + 0.3, s.cam[2] - 0.3, 0, f.kesit(-3)[3][0], 0.05);
+      isik = { x: -3, y: f.tavan + 1.1 };
+      detail.push([box(isik.x, isik.y - 0.75, 0, 3.2, 0.6, 13.5), KOYU]);
+      const p = f.uc(true, 0, 0.3)[0] + 0.7;
+      cift(detail, KOYU, p, 6, 3.6, 0.8, 7, 0.8); for (const y of [4.4, 8.4]) detail.push([boru(0.4, 15).rotateX(Math.PI / 2).translate(p + 0.2, y, 0), KOYU]);
+    }
+
+    const m = { axF: s.on, axR: s.arka, wz: s.w * 0.985 - 1.7, wr: s.wr, roof: f.tavan, isik, l: s.son - s.bas + s.sis, w: s.w * 2, stil: veh };
+    for (const k in L) m[k] = merge(L[k]);
+    cache.set(key, m);
+    return m;
+  };
+
+  // Tekerlek: yanağı yuvarlak lastik, içe gömülü jant, fren diski. Dış yüz +Z
+  const JANT = [{ n: 10, c: '#3a3f46', e: 0.42 }, { n: 5, c: '#aab0b7', e: 1.15 }, { n: 7, c: '#c3c8ce', e: 0.7 }, { n: 6, c: '#8f959c', e: 0.95 }, { n: 6, c: '#4a4f56', e: 1.2 }];
+  const teker = new Map();
+  K.carWheel = function (veh) {
+    if (teker.has(veh)) return teker.get(veh);
+    const r = CARS[veh].wr, j = r * (veh > 2 ? 0.66 : 0.75), q = JANT[veh], list = [];
+    const don = (p, n) => new T.LatheGeometry(p.map(([a, b]) => new T.Vector2(a, b)), n).rotateX(Math.PI / 2);
+    const lastik = don([[r * 0.8, -1.65], [r * 0.95, -1.6], [r, -1], [r, 1], [r * 0.96, 1.55], [r * 0.9, 1.7], [j, 1.55]], 18);
+    list.push([lastik, '#101114']);
+    list.push([don([[j, 1.58], [j * 0.92, 1.45], [j * 0.9, 0.4]], 18), q.c], [new T.CircleGeometry(j * 0.92, 12).translate(0, 0, 0.4), '#090a0c'], [new T.CircleGeometry(r * 0.82, 10).rotateY(Math.PI).translate(0, 0, -1.6), '#0c0d0f']);
+    list.push([new T.CircleGeometry(j * 0.66, 14).translate(0, 0, 0.6), '#7b7f84']);
+    list.push([boru(j * 0.24, 0.7, 8).rotateX(Math.PI / 2).translate(0, 0, 1.05), q.c], [new T.CircleGeometry(j * 0.12, 6).translate(0, 0, 1.45), KOYU]);
+    for (let i = 0; i < q.n; i++) {
+      const g = box(0, j * 0.55, 1.12, q.e, j * 0.82, 0.45), p = g.attributes.position;
+      for (let k = 0; k < p.count; k++) if (p.getY(k) > j * 0.5) p.setZ(k, p.getZ(k) + 0.2); else p.setX(k, p.getX(k) * 0.75);
+      list.push([g.rotateZ(i * Math.PI * 2 / q.n), q.c]);
+    }
+    const g = merge(list); teker.set(veh, g);
+    return g;
+  };
+})(window.K = window.K || {});

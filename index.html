@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>KOD - Kings of Downtown</title>
+<meta name="description" content="Linke tıkla, indirmeden arkadaşlarınla araba oyunu oyna.">
+<meta name="theme-color" content="#12141f">
+<meta property="og:title" content="Kings of Downtown - Bu şehrin kralı kim?">
+<meta property="og:description" content="Linke tıkla, indirmeden oyna: Turnuva, Sumo, Parkur, Hırsız Polis.">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="style.css">
+<script defer src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js" integrity="sha384-nlUQ8ZqCbvStErob+biJNzSgltf6urV3VGqhfIfzhmg9RXmpeRm76ELw0pYnKlTR" crossorigin="anonymous"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js" integrity="sha384-8FWZA6BGMXhsfO+BLtrJK0We6gg5o1JyO8xQm6peWDEUs17ACA5ziE/NIAkl9z2k" crossorigin="anonymous"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js" integrity="sha384-RRHfJ6w1mTlKUBMYT/hvnRiOzEB/vyRV3DrQOseb6oYfvaZSfdd0byS4bHps0k2R" crossorigin="anonymous"></script>
+<script defer src="js/config.js"></script>
+<script defer src="js/map.js"></script>
+<script defer src="js/sim.js"></script>
+<script defer src="js/bot.js"></script>
+<script defer src="js/cars.js"></script>
+<script defer src="js/net.js"></script>
+<script defer src="js/doku.js"></script>
+<script defer src="js/modeller.js"></script>
+<script defer src="js/efekt.js"></script>
+<script defer src="js/render.js"></script>
+<script defer src="js/ayarlar.js"></script>
+<script defer src="js/input.js"></script>
+<script defer src="js/ses.js"></script>
+<script defer src="js/sohbet.js"></script>
+<script defer src="js/main.js"></script>
+</head>
+<body>
+<canvas id="saha"></canvas>
+
+<!-- Oyun içi göstergeler -->
+<div id="hud" hidden>
+  <div class="sol-ust">
+    <button id="menuAc" class="yuvarlak" aria-label="Menü">≡</button>
+    <div>
+      <div id="rol"></div>
+      <div id="altbilgi"></div>
+    </div>
+  </div>
+  <div id="sure" role="timer"></div>
+  <div id="yakala" hidden><span></span><b>YAKALANIYOR</b></div>
+  <div id="mesaj" aria-live="polite"></div>
+  <div id="kopuk" hidden>Bağlantı bekleniyor…</div>
+  <div id="yon"><button type="button" class="tus" aria-label="Sola dön"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M31 9v30L11 24z"/></svg></button><button type="button" class="tus" aria-label="Sağa dön"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M17 9v30l20-15z"/></svg></button></div>
+  <div id="ipucuDon" class="ipucu" role="status" hidden>Buradan dön</div>
+  <button type="button" id="fren" class="pedal tus" aria-label="Fren pedal&#305;"><svg viewBox="0 0 48 48" aria-hidden="true"><rect x="7" y="13" width="34" height="20" rx="5"/><path class="cizgi" d="M15 18v10M21 18v10M27 18v10M33 18v10"/></svg></button>
+  <button type="button" id="gaz" class="pedal tus" aria-label="Gaz pedal&#305;"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M18 5h12a4 4 0 0 1 4 4l2 28a5 5 0 0 1-5 6H17a5 5 0 0 1-5-6l2-28a4 4 0 0 1 4-4z"/><path class="cizgi" d="M19 13h10M18.500 20h11M18 27h12M17.500 34h13"/></svg></button>
+  <button type="button" id="el" class="tus" aria-label="El freni"><svg viewBox="0 0 48 48" aria-hidden="true"><circle class="hat" cx="24" cy="24" r="13"/><path class="hat" d="M9 12a19 19 0 0 0 0 24M39 12a19 19 0 0 1 0 24M21 31V17h4.500a4.300 4.300 0 0 1 0 8.600H21"/></svg></button>
+  <div id="ipucuGaz" class="ipucu" role="status" hidden>Basılı tut: gaz</div>
+  <div id="ipucuSumo" class="ipucu" role="status" hidden>Rakibi kenara it</div>
+</div>
+
+<!-- Sesli sohbet -->
+<div id="sohbet" hidden>
+  <button type="button" id="hoparlor" class="yuvarlak" aria-pressed="true" aria-label="Hoparlör: odadakileri duy"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M8 18h8l11-9v30l-11-9H8z"/><path class="ac" d="M32 17a10 10 0 0 1 0 14M36 11a18 18 0 0 1 0 26"/><path class="kapa" d="M33 19l10 10M43 19L33 29"/></svg></button>
+  <button type="button" id="mikrofon" class="yuvarlak" aria-pressed="false" aria-label="Mikrofon: odadakilerle konuş"><svg viewBox="0 0 48 48" aria-hidden="true"><rect x="18" y="6" width="12" height="22" rx="6"/><path class="hat" d="M12 23a12 12 0 0 0 24 0M24 35v7M17 42h14"/><path class="kapa" d="M9 7l30 34"/></svg></button>
+  <div id="konusan" aria-live="off"></div>
+</div>
+
+<!-- Ekranlar -->
+<main id="ekranlar">
+  <section id="giris" class="ekran" hidden>
+    <header class="marka">
+      <h1 class="logo"></h1>
+      <p class="slogan" lang="en"></p>
+    </header>
+    <form id="girisForm" class="kart" autocomplete="off">
+      <p id="davet" hidden></p>
+      <label for="ad">Adın</label>
+      <input id="ad" maxlength="14" placeholder="Oyuncu" enterkeyhint="go" spellcheck="false">
+      <span class="etiket">Araban</span>
+      <div id="girisAraba" class="arabalar" role="group" aria-label="Araba modeli"></div>
+      <div id="arabaOzellikleri" class="arabaOzellikleri" aria-label="Seçili araba özellikleri"></div>
+      <div id="yeniOda">
+        <button type="button" id="kur" class="ana">Oda kur</button>
+        <div class="kodla">
+          <input id="kod" placeholder="Oda kodu" aria-label="Oda kodu" autocapitalize="characters" spellcheck="false">
+          <button type="submit">Katıl</button>
+        </div>
+      </div>
+      <div id="davetli" hidden>
+        <button type="submit" class="ana">Odaya katıl</button>
+        <button type="button" id="kendiOdam" class="sade">Kendi odamı kurayım</button>
+      </div>
+    </form>
+    <div class="altlik">
+      <button type="button" id="girisAyarlar" class="sade">Ayarlar</button>
+      <button type="button" id="sesGiris" class="sade" aria-pressed="true">Ses: açık</button>
+    </div>
+  </section>
+
+  <section id="bekle" class="ekran" hidden>
+    <div class="kart orta">
+      <div class="teker" aria-hidden="true"></div>
+      <p id="bekleYazi" role="status"></p>
+      <button type="button" id="vazgec" class="sade">Vazgeç</button>
+    </div>
+  </section>
+
+  <section id="hata" class="ekran" hidden>
+    <div class="kart orta">
+      <p id="hataYazi" role="alert"></p>
+      <button type="button" id="tekrar" class="ana">Tekrar dene</button>
+      <button type="button" id="basaDon" class="sade">Başa dön</button>
+    </div>
+  </section>
+
+  <section id="lobi" class="ekran genis" hidden>
+    <div class="kart davetKart">
+      <div class="kodSatir">
+        <div><span class="etiket">Oda kodu</span><div id="kodGoster"></div></div>
+        <canvas id="qr" width="10" height="10" aria-label="Oda linkinin QR kodu"></canvas>
+      </div>
+      <button type="button" id="paylas" class="ana">Linki paylaş</button>
+      <p id="linkNot"></p>
+      <p id="sinyal" hidden>Yeni oyuncu girişi geçici olarak kapalı, yeniden bağlanılıyor…</p>
+    </div>
+    <div class="kart">
+      <span class="etiket">Oyuncular <span id="sayi"></span></span>
+      <ul id="oyuncular"></ul>
+      <div id="sinirAyar" class="sayac" hidden><span class="etiket">Oyuncu sınırı</span><button type="button" id="sinirAz" aria-label="Sınırı azalt">−</button><b id="sinirSayi">12</b><button type="button" id="sinirCok" aria-label="Sınırı artır">+</button></div>
+      <div id="botAyar" class="sayac" hidden><span class="etiket">Bot sürücü</span><button type="button" id="botAz" aria-label="Bot azalt">−</button><b id="botSayi">0</b><button type="button" id="botCok" aria-label="Bot artır">+</button></div>
+      <span class="etiket">Araban</span>
+      <div id="lobiAraba" class="arabalar" role="group" aria-label="Araba modeli"></div>
+    </div>
+    <div class="kart">
+      <span class="etiket">Oyun listesi</span>
+      <div id="listeler" class="secim" role="group" aria-label="Oyun listesi"></div>
+      <span class="etiket">Tek mod</span>
+      <div id="modlar" class="secim" role="group" aria-label="Tek mod"></div>
+      <p id="modBilgi"></p>
+      <ol id="turlar" hidden></ol>
+      <div id="listeEkle" hidden><select id="turSec" aria-label="Eklenecek tur"></select><button type="button" id="turEkle">Ekle</button></div>
+      <button type="button" id="basla" class="ana"></button>
+      <p id="hostBekle" hidden>Oyunu odayı kuran başlatacak.</p>
+      <button type="button" id="lobidenCik" class="sade">Odadan çık</button>
+    </div>
+  </section>
+
+  <section id="sonuc" class="ekran" hidden>
+    <div class="kart">
+      <h2 id="sonucBaslik"></h2>
+      <p id="sonucAlt"></p>
+      <ol id="puanlar"></ol>
+      <p id="sonrasi"></p>
+      <button type="button" id="sonucMenu" class="sade">Menü</button>
+    </div>
+  </section>
+
+  <section id="menu" class="ekran" hidden>
+    <div id="onay" class="kart orta" hidden>
+      <p>Odayı sen kurdun. Çıkarsan oyun herkes için kapanır.</p>
+      <button type="button" id="onayEvet" class="ana">Odayı kapat</button>
+      <button type="button" id="onayHayir" class="sade">Vazgeç</button>
+    </div>
+    <div id="menuKart" class="kart orta">
+      <button type="button" id="menuAyarlar">Ayarlar</button>
+      <button type="button" id="sesDugme" aria-pressed="true">Ses: açık</button>
+      <button type="button" id="devam" class="ana">Oyuna dön</button>
+      <button type="button" id="menuPaylas">Linki paylaş</button>
+      <button type="button" id="lobiyeDon">Oyunu bitir, lobiye dön</button>
+      <button type="button" id="oyundanCik" class="sade">Odadan çık</button>
+  <p class="tuslar">Sa&#287;/sol ile d&#246;n. Yukar&#305; ok veya W gaz, a&#351;a&#287;&#305; ok veya S fren, bo&#351;luk el freni, M mikrofon. Fareyi oynat&#305;nca kamera d&#246;ner.</p>
+    </div>
+  </section>
+</main>
+<section id="ayarEkrani" class="ekran" hidden aria-label="Ayarlar">
+  <div class="kart ayarKart">
+    <h2>Ayarlar</h2>
+    <div id="ayarListesi"></div>
+    <button type="button" id="varsayilan" class="sade">Varsayılana dön</button>
+    <button type="button" id="ayarKapat" class="ana">Kapat</button>
+  </div>
+</section>
+<div id="bildirim" role="status"></div>
+<noscript>Bu oyun için JavaScript gerekir.</noscript>
+</body>
+</html>
+
+

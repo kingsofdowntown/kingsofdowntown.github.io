@@ -1,0 +1,703 @@
+// Ekranlar ve oyun döngüsü. Oyunculardan gelen metinler her zaman textContent ile yazılır.
+(function (K) {
+  'use strict';
+  const C = K.CFG;
+  const $ = id => document.getElementById(id);
+  const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
+
+  const store = {
+    // alan adı metin olarak verilir: depolama kapalıysa window.sessionStorage'a dokunmak bile hata verir
+    get(k, area) { try { return window[area || 'localStorage'].getItem('nab.' + k); } catch (e) { return null; } },
+    set(k, v, area) { try { window[area || 'localStorage'].setItem('nab.' + k, v); } catch (e) { /* gizli sekmede kapalı olabilir */ } }
+  };
+  K.store = store;
+
+  const canvas = $('saha');
+  let renderer;
+  try { renderer = new K.Renderer(canvas); } catch (e) {
+    $('hataYazi').textContent = window.THREE ? 'Bu telefon ya da tarayıcı 3D grafik açamıyor. Linki Chrome veya Safari ile dene.' : 'Oyun dosyaları yüklenemedi. İnterneti kontrol edip tekrar dene.';
+    $('tekrar').onclick = () => location.reload();
+    $('basaDon').hidden = true;
+    $('hata').hidden = false;
+    return;
+  }
+  const input = new K.Input($('yon'), $('fren'), $('gaz'), $('el'));
+  const bakis = new K.Bakis($('hud'), () => setMenu(true));
+  const ses = new K.Ses(store);
+  const sohbet = new K.Sohbet(store, { degisti: () => paintSohbet(), hata: m => toast(m) });
+  let settings = K.Ayarlar.read(store), settingsOpen = false, settingsFromMenu = false;
+  input.configure(settings);
+  const idleMap = K.makeMap('kovalama', 20261);
+
+  let session = null;
+  let screen = '';
+  let menuOpen = false;
+  let veh = K.cleanVeh(parseInt(store.get('araba'), 10));
+  let lastTry = null;       // hata ekranındaki "Tekrar dene"
+  let signalOk = true;
+  let token = '';           // depolama kapalıysa bile aynı oyuncu olarak dönebilmek için
+  let who = new Map();      // oyuncu no -> { name, veh, score, online }
+  let shownKey = '';
+
+  const roomFromUrl = K.cleanCode(new URLSearchParams(location.search).get('oda'));
+  let invite = roomFromUrl.length === C.CODE_LEN ? roomFromUrl : '';
+
+  // ---------- Genel ----------
+  function show(id) {
+    if (screen === id) return;
+    screen = id;
+    if (id === 'giris' || id === 'lobi') {
+      $(id === 'giris' ? 'girisAraba' : 'lobiAraba').insertAdjacentElement('afterend', $('arabaOzellikleri'));
+    }
+    for (const s of ['giris', 'bekle', 'hata', 'lobi', 'sonuc']) $(s).hidden = s !== id;
+    $('hud').hidden = id !== 'oyun' && id !== 'sonuc';
+    $('hud').classList.toggle('bitti', id === 'sonuc');
+    paintSohbet();
+    if (id !== 'oyun' && id !== 'sonuc') setMenu(false);
+  }
+
+  // Sağ üstteki hoparlör ve mikrofon; altında o an konuşanlar
+  function paintSohbet() {
+    const odada = !!session && (screen === 'lobi' || screen === 'oyun' || screen === 'sonuc');
+    $('sohbet').hidden = !odada;
+    $('sohbet').classList.toggle('oyunda', screen === 'oyun');
+    $('hoparlor').setAttribute('aria-pressed', String(sohbet.hoparlor));
+    $('mikrofon').setAttribute('aria-pressed', String(sohbet.mik));
+    $('mikrofon').classList.toggle('bekle', sohbet.bekliyor);
+    ses.kis(odada && sohbet.hoparlor && sohbet.konusan.size > 0);
+    const adlar = [...sohbet.konusan].map(id => (who.get(id) || {}).name).filter(Boolean);
+    $('konusan').replaceChildren(...(sohbet.hoparlor && screen !== 'lobi' ? adlar.slice(0, 3) : []).map(a => el('div', a)));
+    const acik = new Set(sohbet.liste().filter(q => q.mik).map(q => q.id));
+    for (const li of $('oyuncular').children) { const id = +li.dataset.id; li.classList.toggle('mik', acik.has(id)); li.classList.toggle('konusuyor', sohbet.konusan.has(id)); }
+  }
+
+  function setMenu(v) {
+    menuOpen = v;
+    $('menu').hidden = !v;
+    paintSoundButtons();
+    ask(false);
+    if (!v && document.activeElement) document.activeElement.blur();
+    if (v) $('lobiyeDon').hidden = !(session && session.isHost);
+  }
+
+  function paintSoundButtons() {
+    const label = 'Ses: ' + (ses.on ? 'açık' : 'kapalı');
+    for (const id of ['sesDugme', 'sesGiris']) {
+      $(id).textContent = label;
+      $(id).setAttribute('aria-pressed', String(ses.on));
+    }
+  }
+
+  const SESLER = [['off', 'Kapalı'], ['low', 'Kısık'], ['mid', 'Orta'], ['high', 'Yüksek']];
+  const settingGroups = [
+    ['steer', 'Direksiyon hassasiyeti', [['soft', 'Yumuşak'], ['normal', 'Normal'], ['fast', 'Hızlı']]],
+    ['side', 'Düğme yeri', [['left', 'Yön solda'], ['right', 'Yön sağda']]],
+    ['size', 'Düğme boyu', [['small', 'Küçük'], ['normal', 'Normal'], ['large', 'Büyük']]],
+    ['view', 'Görüntü', [['smooth', 'Akıcı'], ['balanced', 'Dengeli'], ['sharp', 'Keskin']]],
+    ['hz', 'Ekran hızı', [['60', '60 Hz'], ['90', '90 Hz'], ['120', '120 Hz']]],
+    ['genel', 'Genel ses', SESLER], ['motor', 'Motor sesi', SESLER], ['efekt', 'Lastik, siren, çarpma', SESLER]
+  ];
+  function applySettings() {
+    input.configure(settings);
+    ses.setDuzey(K.Ayarlar.duzey(settings));
+    $('hud').classList.toggle('yon-sag', settings.side === 'right');
+    $('hud').dataset.size = settings.size;
+    layout();
+  }
+  let ekranHz = 0;
+  function paintSettings() {
+    const box = $('ayarListesi');
+    box.replaceChildren(...settingGroups.map(([key, title, options]) => {
+      const group = el('div', null, 'ayarSatir'), label = el('span', key === 'hz' && ekranHz ? title + ' · ekranın ' + ekranHz + ' Hz' : title, 'etiket');
+      const choices = el('div', null, 'ayarSecenek');
+      choices.setAttribute('role', 'group'); choices.setAttribute('aria-label', title);
+      for (const [value, name] of options) {
+        const b = el('button', name); b.type = 'button'; b.dataset.value = value;
+        b.setAttribute('aria-pressed', String(settings[key] === value));
+        b.onclick = () => { settings = K.Ayarlar.write(store, K.Ayarlar.select(settings, key, value)); applySettings(); paintSettings(); };
+        choices.append(b);
+      }
+      group.append(label, choices); return group;
+    }));
+  }
+  function openSettings(fromMenu) {
+    settingsFromMenu = !!fromMenu; settingsOpen = true;
+    if (fromMenu) $('menu').hidden = true;
+    $('ayarEkrani').hidden = false;
+    history.pushState({ ayarlar: true }, '');
+    paintSettings();
+  }
+  function closeSettings(fromPop) {
+    if (!settingsOpen) return;
+    settingsOpen = false; $('ayarEkrani').hidden = true;
+    if (settingsFromMenu) $('menu').hidden = !menuOpen;
+    settingsFromMenu = false;
+    if (fromPop) history.pushState(null, '');
+  }
+
+  // Odayı kapatma onayı. confirm() kullanılmaz: hostun oyununu herkes için dondurur
+  function ask(v) { $('onay').hidden = !v; $('menuKart').hidden = v; }
+
+  let toastTimer = 0;
+  function toast(text) {
+    const b = $('bildirim');
+    b.textContent = text;
+    b.classList.add('on');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => b.classList.remove('on'), 2600);
+  }
+
+  // Oyun sırasında ekran kararmasın
+  let lock = null;
+  async function keepAwake(on) {
+    try {
+      if (on && !lock && navigator.wakeLock && !document.hidden) {
+        lock = await navigator.wakeLock.request('screen');
+        lock.addEventListener('release', () => { lock = null; });
+        if (!session && lock) lock.release();
+      } else if (!on && lock) lock.release();
+    } catch (e) { /* desteklenmiyorsa oyun yine çalışır */ }
+  }
+
+  function pressed(box, value) {
+    for (const b of box.querySelectorAll(':scope > button')) b.setAttribute('aria-pressed', String(b.dataset.v === String(value)));
+  }
+
+  function buildCars(box) {
+    K.VEHICLES.forEach((name, i) => {
+      const b = el('button');
+      b.type = 'button';
+      b.dataset.v = i;
+      b.append(el('canvas'), el('span', name));
+      b.onclick = () => {
+        veh = i;
+        store.set('araba', i);
+        if (session) session.setVeh(i);
+        paintCars();
+      };
+      box.append(b);
+    });
+  }
+  const carStats = [['top', 'H\u0131z'], ['accel', 'H\u0131zlanma'], ['grip', 'Tutu\u015f'], ['weight', 'A\u011f\u0131rl\u0131k']];
+  function buildCarStats(box) {
+    box.replaceChildren(...carStats.map(([key, label]) => {
+      const row = el('div', null, 'arabaOzellik');
+      row.append(el('span', label));
+      const track = el('span', null, 'ozellikYolu');
+      track.setAttribute('role', 'img');
+      track.setAttribute('aria-label', label);
+      track.append(el('span', null, 'ozellikDoluluk'));
+      row.append(track);
+      return row;
+    }), el('div', '', 'cekis'));
+  }
+  function paintCars() {
+    const color = session && session.meId ? K.colorOf(session.meId) : K.COLORS[0];
+    const stats = $('arabaOzellikleri');
+    for (const box of [$('girisAraba'), $('lobiAraba')]) {
+      pressed(box, veh);
+      [...box.querySelectorAll(':scope > button')].forEach((b, i) => K.drawCarPreview(b.firstChild, i, color));
+    }
+    const spec = K.SPECS[veh];
+    stats.lastChild.textContent = K.CEKIS[veh];
+    carStats.forEach(([key, label], i) => {
+      const values = K.SPECS.map(item => item[key]), lo = Math.min(...values), hi = Math.max(...values);
+      const percent = 45 + Math.round(55 * (spec[key] - lo) / (hi - lo || 1));
+      stats.children[i].lastChild.firstChild.style.width = String(percent) + '%';
+      stats.children[i].lastChild.setAttribute('aria-label', label + ': ' + percent + '%');
+    });
+  }
+
+  // ---------- Giriş ----------
+  function home() {
+    buildCarStats($('arabaOzellikleri'));
+    $('yeniOda').hidden = !!invite;
+    $('davetli').hidden = !invite;
+    $('davet').hidden = !invite;
+    $('davet').replaceChildren(el('b', invite), document.createTextNode(' odasına davet edildin.'));
+    paintCars();
+    show('giris');
+  }
+
+  function readName() {
+    const name = K.cleanName($('ad').value);
+    store.set('ad', $('ad').value.trim() ? name : '');
+    return name;
+  }
+
+  function end() {
+    if (session) session.close();
+    session = null;
+    who = new Map();
+    sohbet.kapat();
+    shownKey = '';
+    signalOk = true;
+    input.enable(false);
+    keepAwake(false);
+  }
+
+  function failed(msg) {
+    end();
+    $('hataYazi').textContent = msg;
+    show('hata');
+  }
+
+  function wait(text) { $('bekleYazi').textContent = text; show('bekle'); }
+
+  // Geri tuşunu yakalamak için geçmişe bir kez ek kayıt koy
+  let guarded = false;
+  function guardBack() { if (!guarded) { guarded = true; history.pushState(null, ''); } }
+
+  function createRoom() {
+    end();
+    guardBack();
+    lastTry = createRoom;
+    wait('Oda kuruluyor…');
+    signalOk = true;
+    session = new K.Host(readName(), veh, {
+      onOpen: () => { try { session.game.setListe(JSON.parse(store.get('liste'))); } catch (e) { /* kayıt bozuksa hazır liste kalır */ } drawInvite(); onRoster(); show('lobi'); keepAwake(true); },
+      onFail: failed,
+      onRoster,
+      onSignal: ok => { signalOk = ok; $('sinyal').hidden = ok; }
+    });
+    sohbet.baslat(session);
+  }
+
+  function joinRoom(code) {
+    end();
+    guardBack();
+    lastTry = () => joinRoom(code);
+    wait('Odaya bağlanılıyor…');
+    // Sekme başına ayrı anahtar: aynı telefonda iki sekme iki oyuncu sayılır,
+    // sayfa yenilenince ise aynı oyuncu puanıyla geri döner.
+    token = store.get('anahtar', 'sessionStorage') || token;
+    if (!token) {
+      token = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('');
+    }
+    store.set('anahtar', token, 'sessionStorage');
+    session = new K.Client(code, readName(), veh, token, {
+      onWait: wait,
+      onJoin: () => { drawInvite(); show('lobi'); keepAwake(true); },
+      onFail: failed,
+      onRoster,
+      onLost: v => { if (v) toast('Bağlantı koptu, yeniden bağlanılıyor…'); else toast('Yeniden bağlandı'); }
+    });
+    sohbet.baslat(session);
+  }
+
+  function leave() {
+    end();
+    if (invite) { invite = ''; history.replaceState(null, '', location.pathname); }
+    home();
+  }
+
+  // ---------- Davet ----------
+  const link = () => location.origin + location.pathname + '?oda=' + session.code;
+  const shareable = () => location.protocol === 'https:' || /^192\.168\.|^10\.|^172\./.test(location.hostname);
+
+  function drawInvite() {
+    $('kodGoster').textContent = session.code;
+    $('sinyal').hidden = signalOk;
+    const url = link(), box = $('qr');
+    $('linkNot').textContent = shareable() ? url : 'Oyun henüz bu bilgisayarda çalışıyor. Link, oyun yayınlanınca arkadaşlarında da açılır.';
+    box.hidden = !window.qrcode;
+    if (!window.qrcode) return;
+    const q = window.qrcode(0, 'M');
+    q.addData(url);
+    q.make();
+    const n = q.getModuleCount(), s = 6, m = 3;
+    box.width = box.height = (n + m * 2) * s;
+    const g = box.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, box.width, box.height);
+    g.fillStyle = '#12141f';
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) g.fillRect((x + m) * s, (y + m) * s, s, s);
+  }
+
+  async function share() {
+    const url = link();
+    if (navigator.share && matchMedia('(pointer: coarse)').matches) {
+      try { await navigator.share({ title: C.TAGLINE, text: C.TAGLINE + ' oynuyoruz, gel! Oda: ' + session.code, url }); return; }
+      catch (e) { if (e.name === 'AbortError') return; }
+    }
+    try { await navigator.clipboard.writeText(url); toast('Link kopyalandı'); }
+    catch (e) { toast('Kopyalanamadı. Link lobide yazıyor, oradan seçebilirsin.'); }
+  }
+
+  // ---------- Lobi ----------
+  function onRoster() {
+    if (!session) return;
+    const r = session.roster;
+    who = new Map(r.list.map(p => [p[0], { name: p[1], score: p[2], online: !!p[3], veh: p[4], bot: !!p[5] }]));
+    const list = $('oyuncular');
+    list.replaceChildren(...[...who].map(([id, p]) => {
+      const li = el('li', null, p.online ? '' : 'yok');
+      li.dataset.id = id;
+      const dot = el('i');
+      dot.style.background = K.colorOf(id);
+      const note = !p.online ? 'koptu' : id === session.meId ? 'sen' : id === 1 ? 'kurucu' : '';
+      li.append(dot, el('span', p.name + (p.bot ? ' · bot' : '')), el('small', note), el('b', p.score));
+      return li;
+    }));
+    const n = [...who.values()].filter(p => p.online).length;
+    const sinir = r.sinir || C.MAX_PLAYERS;
+    $('sayi').textContent = n + '/' + sinir;
+    for (const box of [$('listeler'), $('modlar')]) { pressed(box, r.pick); for (const b of box.children) b.disabled = !session.isHost; }
+    const liste = K.LISTS[r.pick] && r.liste;
+    $('modBilgi').textContent = !Object.hasOwn(K.PICKS, r.pick) ? '' : K.PICKS[r.pick].bilgi + (liste ? ' ' + liste.length + ' tur, son turda puanlar iki kat.' : '');
+    paintListe(liste, r.pick === 'ozel' && session.isHost && session.game.phase === 'lobi');
+    $('basla').hidden = !session.isHost;
+    $('hostBekle').hidden = session.isHost;
+    $('lobi').classList.toggle('misafir', !session.isHost);
+    $('basla').textContent = n > 1 ? 'Oyunu başlat' : 'Tek başına dene';
+    const bots = [...who.values()].filter(p => p.bot).length;
+    $('botAyar').hidden = $('sinirAyar').hidden = !session.isHost || session.game.phase !== 'lobi';
+    $('sinirSayi').textContent = String(sinir);
+    $('sinirAz').disabled = sinir <= Math.max(2, who.size - bots);
+    $('sinirCok').disabled = sinir >= C.MAX_PLAYERS;
+    $('botSayi').textContent = String(bots);
+    $('botAz').disabled = bots <= 0;
+    $('botCok').disabled = who.size >= sinir;
+    paintCars();
+    paintSohbet();
+    shownKey = '';
+  }
+
+  // Listenin turları. Kurucu kendi listesine tur ekler, çıkarır
+  function paintListe(liste, duzenle) {
+    $('turlar').hidden = !liste;
+    $('listeEkle').hidden = !duzenle;
+    const yaz = l => { if (session.game.setListe(l)) store.set('liste', JSON.stringify(l)); };
+    $('turlar').replaceChildren(...(liste || []).map((s, i) => {
+      const li = el('li', K.turAdi(s));
+      if (duzenle && liste.length > 1) {
+        const b = el('button', '×'); b.type = 'button'; b.setAttribute('aria-label', K.turAdi(s) + ' turunu çıkar');
+        b.onclick = () => yaz(liste.filter((_, k) => k !== i));
+        li.append(b);
+      }
+      return li;
+    }));
+    $('turEkle').disabled = !liste || liste.length >= K.LISTE_EN;
+    $('turEkle').onclick = () => yaz(liste.concat($('turSec').value));
+  }
+
+  // ---------- Oyun ekranı ----------
+  const text = (id, v) => { const e = $(id); if (e.textContent !== v) e.textContent = v; };
+  const clock = s => { s = Math.ceil(s); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+  let goUntil = 0, wasPhase = '', wasCap = 0;
+  const hintTimers = new Map(), hintSeen = new Set();
+  let lastSumoHit = 0;
+  function hideHint(key) {
+    const node = $('ipucu' + key);
+    if (node.hidden) return;
+    node.hidden = true;
+    clearTimeout(hintTimers.get(key));
+    hintTimers.delete(key);
+    store.set('ipucu-' + key.toLowerCase(), '1');
+  }
+  function showHint(key, mode) {
+    if (hintSeen.has(key)) return;
+    hintSeen.add(key);
+    if (store.get('ipucu-' + key.toLowerCase())) return;
+    const node = $('ipucu' + key);
+    node.hidden = false;
+    if (mode === 'sumo') node.classList.add('sumo');
+    hintTimers.set(key, setTimeout(() => hideHint(key), 5000));
+  }
+  function startHints(mode) {
+    showHint('Don');
+    showHint('Gaz');
+    if (mode === 'sumo') showHint('Sumo', 'sumo');
+  }
+  for (const [id, keys] of [['yon', ['Don']], ['gaz', ['Gaz']]]) {
+    $(id).addEventListener('pointerdown', () => keys.forEach(hideHint), { passive: true });
+  }
+  window.addEventListener('keydown', e => {
+    if (e.code === 'ArrowLeft' || e.code === 'ArrowRight' || e.code === 'KeyA' || e.code === 'KeyD') hideHint('Don');
+    if (e.code === 'ArrowUp' || e.code === 'KeyW') hideHint('Gaz');
+  });
+  // Yarışta kim ne zaman nereden geçti: saniye farkı ve bitiş sırası bundan bulunur
+  const saniye = s => s.toLocaleString('tr', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  const dakika = s => Math.floor(s / 60) + ':' + (s % 60).toLocaleString('tr', { minimumIntegerDigits: 2, minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const gecis = { round: -1, iz: new Map(), bitis: new Map() };
+  function yarisIzle(v) {
+    if (gecis.round !== v.round) { gecis.round = v.round; gecis.iz.clear(); gecis.bitis.clear(); }
+    if (v.phase !== 'oyun') return;
+    for (const c of v.cars) {
+      const p = K.raceProgress(c, v.map);
+      let l = gecis.iz.get(c.id); if (!l) gecis.iz.set(c.id, l = []);
+      if (!l.length || p > l[l.length - 1][0] + 0.04) l.push([p, v.el]);
+      if (c.done && !gecis.bitis.has(c.id)) gecis.bitis.set(c.id, v.el - (c.id === session.meId || session.isHost ? 0 : C.INTERP_MS / 1000));
+    }
+  }
+  // Öndeki, benim bulunduğum yerden kaç saniye önce geçti
+  function fark(on, p, el) {
+    const l = gecis.iz.get(on);
+    if (!l) return 0;
+    for (let i = l.length - 1; i > 0; i--) if (l[i - 1][0] <= p && l[i][0] >= p) return el - l[i - 1][1] - (l[i][1] - l[i - 1][1]) * (p - l[i - 1][0]) / (l[i][0] - l[i - 1][0] || 1);
+    return 0;
+  }
+  const BITIS_YAZI = 4;
+  const isFinal = () => { const t = session.roster.tur; return !!t && t[0] === t[1]; };
+
+  function hud(v, now) {
+    const meCar = v.cars.find(c => c.id === session.meId), izlenen = who.get(renderer.izle);
+    const izleAlt = (izlenen ? izlenen.name + ' izleniyor. ' : '') + 'Sonraki turda sen de varsın';
+    const chase = v.mode === 'kovalama', thief = v.runnerId === session.meId;
+    const runner = who.get(v.runnerId), kosu = v.mode === 'parkur' || v.mode === 'yuzyuze';
+    if (kosu) yarisIzle(v);
+    const benBitis = kosu && meCar && meCar.done && v.phase === 'oyun' ? gecis.bitis.get(meCar.id) : undefined;
+
+    // Rol
+    if (chase) {
+      text('rol', !meCar ? 'İZLİYORSUN' : v.solo ? 'SERBEST SÜRÜŞ' : thief ? 'HIRSIZSIN' : 'POLİSSİN');
+      text('altbilgi', !meCar ? izleAlt : v.solo ? 'Arkadaşın gelince tur başlar' : thief ? 'Süre bitene kadar kaç' : 'Hedef: ' + (runner ? runner.name + (runner.bot ? ' · bot' : '') : ''));
+      $('rol').style.color = v.solo || !meCar ? '#ffc21a' : thief ? '#ff8b80' : '#8fb0ff';
+    } else if (v.mode === 'sumo') {
+      const alive = v.cars.filter(c => !c.out && !c.fall).length, inGame = meCar && !meCar.out;
+      text('rol', !meCar ? 'İZLİYORSUN' : !inGame ? 'ELENDİN' : v.solo ? 'SUMO' : alive + ' KİŞİ KALDI');
+      text('altbilgi', !meCar ? izleAlt : inGame ? (v.map.hole ? 'Ortası boş, halkada kal' : v.map.segments.length ? 'Yanıp sönen parça düşer' : 'Platform küçülüyor, ortada kal') : 'Son kalan kazanır');
+      $('rol').style.color = !meCar || inGame ? '#ffc21a' : '#ff8b80';
+    } else {
+      const order = v.cars.map(c => ({ id: c.id, p: K.raceProgress(c, v.map) })).sort((a, b) => b.p - a.p);
+      const place = order.findIndex(o => o.id === session.meId) + 1;
+      const total = v.map.routes[0].length - 1, sn = place > 1 ? fark(order[place - 2].id, order[place - 1].p, v.el) : place === 1 && order[1] ? fark(session.meId, order[1].p, v.el) : 0;
+      const ara = sn > 0.05 && sn < 60 && v.phase === 'oyun' ? ' · ' + (place > 1 ? 'öndekiyle ' : 'arkadakiyle ') + saniye(sn) + ' sn' : '';
+      text('rol', !meCar ? 'İZLİYORSUN' : meCar.done ? 'BİTİRDİN' : v.solo ? K.MODES[v.mode].ad.toLocaleUpperCase('tr') : place + '. SIRADASIN');
+      text('altbilgi', !meCar ? izleAlt : meCar.done && !v.solo ? (izlenen ? izlenen.name + ' izleniyor' : 'Diğerleri bitişe geliyor') : v.dnf ? 'Süre dolmadan bitişe var!' : (v.mode === 'yuzyuze' ? (meCar.team ? 'Mavi' : 'Sarı') + ' takım, ' : '') + '%' + Math.floor(100 * Math.min(1, meCar.cp / total)) + ara);
+      $('rol').style.color = '#ffc21a';
+    }
+    const yaris = v.mode === 'parkur' || v.mode === 'yuzyuze'; // yarışta süre ileri sayar
+    text('sure', v.phase !== 'oyun' || (chase && v.solo) ? '' : yaris && v.dnf ? 'DNF ' + clock(v.dnf) : clock(yaris ? Math.floor(v.el) : v.left));
+    $('sure').classList.toggle('az', v.phase === 'oyun' && (yaris ? v.dnf > 0 : v.left <= 10));
+
+    $('yakala').hidden = !(chase && v.phase === 'oyun' && v.cap > 0.02);
+    $('yakala').firstChild.style.transform = 'scaleX(' + v.cap + ')';
+    if (thief && v.cap > 0 && wasCap === 0 && navigator.vibrate) { try { navigator.vibrate(60); } catch (e) { /* önemsiz */ } }
+    wasCap = v.cap;
+
+    const drive = !!meCar && !meCar.out && !meCar.done && (v.phase === 'oyun' || v.phase === 'geri');
+    for (const id of ['yon', 'fren', 'gaz', 'el']) $(id).hidden = !drive;
+    if ((!meCar || renderer.izle) && v.phase === 'oyun') $('yon').hidden = false; // izleyen sağ ve solla araba değiştirir
+    if (meCar && v.mode === 'sumo' && v.phase === 'oyun') {
+      if (meCar.hit > 0.1 && lastSumoHit <= 0.1) hideHint('Sumo');
+      lastSumoHit = meCar.hit || 0;
+    } else lastSumoHit = 0;
+    if (drive && v.phase === 'oyun') startHints(v.mode);
+
+    // Ortadaki büyük yazı
+    if (wasPhase === 'geri' && v.phase === 'oyun') goUntil = now + 900;
+    wasPhase = v.phase;
+    let big = '', small = '', top = '';
+    if (v.phase === 'geri') {
+      big = String(Math.max(1, Math.ceil(v.left)));
+      const t = session.roster.tur;
+      top = (t ? (isFinal() ? 'FİNAL, puanlar iki kat' : 'Tur ' + t[0] + '/' + t[1]) + ' · ' : '') + K.MODES[v.mode].ad + (v.map && v.map.ad ? ' · ' + v.map.ad : '');
+      small = !meCar ? 'Bu turu izliyorsun' : chase && !v.solo ? (thief ? 'Sen kaçıyorsun!' : (runner ? runner.name : 'Hırsız') + ' kaçıyor, yakala!')
+        : v.mode === 'yuzyuze' ? 'Karşıdan gelenlere dikkat!' : v.mode === 'sumo' ? 'Rakibini it, platformda son sen kal!' : chase ? 'Gez, dolaş, alış' : 'Bitişe ilk sen var!';
+    } else if (now < goUntil) big = 'GAZLA!';
+    else if (benBitis !== undefined && v.el - benBitis < BITIS_YAZI) {
+      const sira = 1 + [...gecis.bitis].filter(q => q[0] !== meCar.id && q[1] < benBitis).length;
+      top = 'BİTİŞ'; big = v.solo ? dakika(benBitis) : sira + '. OLDUN'; small = v.solo ? '' : dakika(benBitis);
+    }
+    const key = top + '|' + big + '|' + small;
+    if (key !== $('mesaj').dataset.k) {
+      $('mesaj').dataset.k = key;
+      $('mesaj').replaceChildren(document.createTextNode(big));
+      if (top) $('mesaj').prepend(el('small', top, 'ust'));
+      if (small) $('mesaj').append(el('small', small));
+    }
+    $('kopuk').hidden = !v.stale;
+  }
+
+  function results(v) {
+    const r = session.roster.res, tour = session.roster.tur, left = Math.ceil(v.left), podium = v.phase === 'podyum';
+    const many = [...who.values()].filter(p => p.online).length > 1;
+    text('sonrasi', podium || !many ? left + ' sn içinde lobiye dönülüyor'
+      : tour ? (isFinal() ? 'Sonuçlar ' : 'Sırada ' + (session.roster.liste && session.roster.liste[tour[0]] ? K.turAdi(session.roster.liste[tour[0]]) : 'yeni tur') + ', ') + left + ' sn' : 'Sonraki tur ' + left + ' sn içinde');
+    if (!r) return;
+    const key = v.round + ':' + v.phase;
+    if (key === shownKey) return;
+    shownKey = key;
+    const secs = s => s.toLocaleString('tr', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' sn';
+    const rows = [...who].sort((a, b) => b[1].score - a[1].score);
+    let title, sub;
+    if (podium) {
+      const kings = rows.filter(x => x[1].score === rows[0][1].score).map(x => x[1].name + (x[1].bot ? ' · bot' : ''));
+      title = kings.join(' ve ') + (kings.length > 1 ? ' berabere!' : ' şehrin kralı!');
+      sub = (K.LISTS[session.roster.pick] || K.LISTS.turnuva).ad + ' bitti.';
+    } else if (r.type === 'yakalandi') { title = r.runner + ' yakalandı!'; sub = r.secs + ' saniye dayandı.'; }
+    else if (r.type === 'kacti') { title = r.runner + ' kaçtı!'; sub = 'Polisler süresinde yetişemedi.'; }
+    else if (r.type === 'iptal') { title = 'Tur iptal'; sub = 'Oyuncunun bağlantısı koptu.'; }
+    else {
+      const first = r.order[0], alone = r.order.length < 2, sumo = r.type === 'sumo';
+      title = !first || !first[1] ? 'Süre doldu' : alone ? (sumo ? secs(first[1]) + ' dayandın!' : 'Bitirdin!') : first[0] + ' kazandı!';
+      sub = alone ? (sumo ? '' : r.order.map(o => o[1] ? secs(o[1]) : 'Bitiremedin').join(' · ')) : r.order.map((o, i) => (i + 1) + '. ' + o[0] + (sumo ? '' : ' ' + (o[1] ? secs(o[1]) : 'DNF'))).join(' · ');
+    }
+    if (!podium && isFinal()) sub += ' Final turu: puanlar iki kat.';
+    $('sonucBaslik').textContent = title;
+    $('sonucAlt').textContent = sub;
+    $('puanlar').replaceChildren(...rows.map(([id, p]) => {
+      const li = el('li', null, id === session.meId ? 'ben' : '');
+      const got = podium ? 0 : r.gained[id];
+      li.append(el('span', p.name + (p.bot ? ' · bot' : '')), el('small', got ? '+' + got : ''), el('b', p.score));
+      return li;
+    }));
+  }
+  const info = id => { const p = who.get(id) || { name: '', veh: 0 }; return Object.assign({}, p, { name: p.name + (p.bot ? ' · bot' : '') }); };
+  let last = performance.now();
+  let izleYon = 0;
+  const kareZamani = K.Ayarlar.kareSiniri(), ekran = K.Ayarlar.ekranOlcer();
+  function loop(now) {
+    requestAnimationFrame(loop);
+    ekranHz = ekran(now);
+    if (!kareZamani(now, +settings.hz)) return;
+    renderer.hedef = 1000 / Math.min(+settings.hz, ekranHz || 60); // kalite bu kare süresini tutturacak kadar düşer
+    const dt = Math.min(Math.max((now - last) / 1000, 0), 0.1);
+    last = now;
+    const inRoom = session && (screen === 'lobi' || screen === 'oyun' || screen === 'sonuc');
+    if (inRoom) {
+      input.enable(screen === 'oyun' && !menuOpen && !settingsOpen);
+      bakis.enable(screen === 'oyun' && !menuOpen && !settingsOpen);
+      const controls = input.read();
+      session.setInput(controls);
+      const v = session.frame();
+      if (window.__oyun) window.__oyun.lastView = v;
+      if (v) {
+        const over = v.phase === 'sonuc' || v.phase === 'podyum';
+        show(v.phase === 'lobi' ? 'lobi' : over ? 'sonuc' : 'oyun');
+        if (v.phase !== 'lobi') {
+          const ben = v.cars.find(c => c.id === session.meId);
+          renderer.kontrol = ben && controls;
+          // Bitiren, sonucunu gördükten sonra yolda kalanları izler
+          const bitti = ben && ben.done && v.phase === 'oyun' && !v.solo && v.el - (gecis.bitis.get(ben.id) || v.el) > BITIS_YAZI && v.cars.some(c => !c.done);
+          if (!ben || bitti) {
+            const l = v.cars.filter(c => !c.out && !(bitti && c.done)).map(c => c.id).sort((a, b) => a - b), yon = Math.sign(controls[0]), i = l.indexOf(renderer.izle);
+            if (l.length && (i < 0 || yon && !izleYon)) renderer.izle = l[(Math.max(i, 0) + (i < 0 ? 0 : yon) + l.length) % l.length];
+            izleYon = yon;
+          } else renderer.izle = 0;
+          renderer.bakis = bakis.oku(dt, ben ? Math.hypot(ben.vx, ben.vy) : 0);
+          renderer.draw(v, session.meId, info, dt);
+          ses.update(v, session.meId, controls[1], renderer.gorus, controls[2]);
+          hud(v, now);
+          if (over) results(v);
+          return;
+        }
+      }
+    }
+    ses.update(null); // lobide motor susar
+    if (!inRoom) bakis.enable(false);
+    renderer.drawIdle(idleMap, now / 1000, veh, screen === 'giris');
+  }
+
+  // ---------- Olaylar ----------
+  function layout() {
+    renderer.resize(K.Ayarlar.pixelRatio(settings));
+    const cs = getComputedStyle(document.documentElement);
+    const probe = el('div');
+    probe.style.cssText = 'position:fixed;visibility:hidden;padding:' + cs.getPropertyValue('--ust') + ' ' + cs.getPropertyValue('--sag') + ' 0 0';
+    document.body.append(probe);
+    const p = getComputedStyle(probe);
+    renderer.safe = { t: parseFloat(p.paddingTop) || 0, r: parseFloat(p.paddingRight) || 0 };
+    probe.remove();
+  }
+  addEventListener('resize', layout);
+  addEventListener('orientationchange', () => setTimeout(layout, 300));
+
+  $('girisForm').onsubmit = e => {
+    e.preventDefault();
+    if (invite) { joinRoom(invite); return; }
+    if (!$('kod').value.trim()) { document.activeElement.blur(); return; } // adını yazıp Git'e bastı
+    const code = K.cleanCode($('kod').value);
+    if (code.length !== C.CODE_LEN) { toast('Oda kodu ' + C.CODE_LEN + ' karakter olmalı'); $('kod').focus(); return; }
+    joinRoom(code);
+  };
+  // Kod kutusuna linkin tamamı yapıştırılırsa içinden kodu al
+  $('kod').oninput = () => {
+    const e = $('kod'), m = /[?&]oda=([^&#\s]+)/i.exec(e.value);
+    if (m || e.value.length > C.CODE_LEN) e.value = K.cleanCode(m ? m[1] : e.value);
+  };
+  $('kur').onclick = createRoom;
+  $('kendiOdam').onclick = leave;
+  $('vazgec').onclick = () => { end(); home(); };
+  $('basaDon').onclick = leave;
+  $('tekrar').onclick = () => lastTry && lastTry();
+  $('paylas').onclick = $('menuPaylas').onclick = share;
+  $('basla').onclick = () => { if (session && session.isHost) { session.game.begin(); bakis.kilitle(); } };
+  const botEkle = n => { if (session && session.isHost) session.setBotCount([...session.game.players.values()].filter(p => p.bot).length + n); };
+  $('botAz').onclick = () => botEkle(-1);
+  const sinirEkle = n => { if (session && session.isHost) session.setSinir(session.game.sinir + n); };
+  $('sinirAz').onclick = () => sinirEkle(-1);
+  $('sinirCok').onclick = () => sinirEkle(1);
+  $('botCok').onclick = () => botEkle(1);
+  $('lobidenCik').onclick = $('oyundanCik').onclick = () => {
+    const others = session && session.isHost && [...who.values()].filter(p => p.online).length > 1;
+    if (others) { setMenu(true); ask(true); } else leave();
+  };
+  $('onayEvet').onclick = leave;
+  $('onayHayir').onclick = () => { if (screen === 'lobi') setMenu(false); else ask(false); };
+  $('sonucMenu').onclick = () => setMenu(true);
+  $('menuAc').onclick = () => setMenu(true);
+  $('girisAyarlar').onclick = () => openSettings(false);
+  $('menuAyarlar').onclick = () => openSettings(true);
+  const toggleSound = () => { ses.setEnabled(!ses.on); paintSoundButtons(); };
+  $('sesDugme').onclick = toggleSound;
+  $('sesGiris').onclick = toggleSound;
+  $('hoparlor').onclick = () => { sohbet.hoparlorAyarla(!sohbet.hoparlor); $('hoparlor').blur(); };
+  const mikDegis = () => { sohbet.mikrofon(!sohbet.mik); $('mikrofon').blur(); };
+  $('mikrofon').onclick = mikDegis;
+  addEventListener('keydown', e => { if (e.code === 'KeyM' && !e.repeat && !e.ctrlKey && !e.metaKey && session && screen !== 'giris' && !/^(INPUT|SELECT)$/.test(document.activeElement && document.activeElement.tagName)) mikDegis(); });
+  $('ayarKapat').onclick = () => closeSettings(false);
+  $('varsayilan').onclick = () => { settings = K.Ayarlar.write(store, K.Ayarlar.defaults); applySettings(); paintSettings(); };
+  $('devam').onclick = () => { setMenu(false); bakis.kilitle(); };
+  $('lobiyeDon').onclick = () => { setMenu(false); if (session && session.isHost) session.game.toLobby(); };
+  addEventListener('keydown', e => { if (e.key === 'Escape' && settingsOpen) closeSettings(false); else if (e.key === 'Escape' && performance.now() - bakis.cikis > 400 && (screen === 'oyun' || screen === 'sonuc' || menuOpen)) setMenu(!menuOpen); });
+
+  // Telefonda geri hareketi oyundan atmasın: menüyü açsın
+  addEventListener('popstate', () => {
+    if (settingsOpen) { closeSettings(true); return; }
+    if (!session) return;
+    history.pushState(null, '');
+    if (screen === 'oyun' || screen === 'sonuc') setMenu(!menuOpen);
+    else if (screen === 'lobi') $('lobidenCik').onclick();
+  });
+
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && session) keepAwake(true); });
+  document.addEventListener('contextmenu', e => { if (e.target.tagName !== 'INPUT') e.preventDefault(); });
+  document.addEventListener('gesturestart', e => e.preventDefault());
+  addEventListener('beforeunload', e => {
+    if (session && session.isHost && session.links.size) { e.preventDefault(); e.returnValue = ''; }
+  });
+  addEventListener('pagehide', e => { if (!e.persisted) end(); });
+
+  // ---------- Başlat ----------
+  for (const l of document.querySelectorAll('.logo')) l.textContent = C.NAME;
+  document.querySelector('.slogan').textContent = C.TAGLINE;
+  $('ad').value = store.get('ad') || '';
+  buildCars($('girisAraba'));
+  buildCars($('lobiAraba'));
+  for (const [mod, ad] of Object.entries(K.HARITALAR)) {
+    const g = el('optgroup'); g.label = K.MODES[mod].ad;
+    g.append(Object.assign(el('option', K.MODES[mod].ad + (ad.length ? ' · rastgele' : '')), { value: mod }), ...ad.map((_, i) => Object.assign(el('option', K.turAdi(mod + ':' + i)), { value: mod + ':' + i })));
+    $('turSec').append(g);
+  }
+  for (const [id, m] of Object.entries(K.PICKS)) {
+    const b = el('button', m.ad);
+    b.type = 'button';
+    b.dataset.v = id;
+    b.onclick = () => { if (session && session.isHost) session.game.setPick(id); };
+    $(K.LISTS[id] ? 'listeler' : 'modlar').append(b);
+  }
+  layout();
+  applySettings();
+  home();
+  paintSoundButtons();
+  requestAnimationFrame(loop);
+
+  // Testler oturuma buradan bakar; yayında kapalıdır
+  if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) {
+    window.__oyun = { get session() { return session; }, get screen() { return screen; }, renderer, input, sohbet, createRoom, joinRoom };
+  }
+})(window.K = window.K || {});
+
+
+
