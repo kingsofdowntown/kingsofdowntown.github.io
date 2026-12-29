@@ -1,6 +1,6 @@
 # KOD: Kings of Downtown
 
-Tarayıcıda açılan, linkle katılınan çok oyunculu araba oyunu. İndirme ve üyelik yok.
+Tarayıcıda açılan, linkle katılınan çok oyunculu araba oyunu. İndirme ve üyelik yok, telefonda ve bilgisayarda çalışır.
 
 Oyna: https://kingsofdowntown.github.io
 
