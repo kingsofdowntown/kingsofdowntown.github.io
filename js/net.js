@@ -41,6 +41,8 @@
     return () => { if (worker) worker.terminate(); clearInterval(timer); };
   }
 
+  const gizli = s => typeof s === 'string' && s.length >= 16 && s.length <= 64 ? s : '';
+
   // ================= HOST =================
   // cb: onOpen(kod), onFail(mesaj), onRoster(), onSignal(bağlı mı)
   K.Host = class {
@@ -54,6 +56,10 @@
       this.links = new Set();   // { conn, pid, heard, born }
       this.tokens = new Map();  // gizli anahtar -> oyuncu no (kopan geri gelince tanımak için)
       this.leftAt = new Map();  // oyuncu no -> kopma zamanı
+      this.cihazlar = new Map(); // oyuncu no -> cihaz anahtarı
+      this.yasak = new Set();   // odadan atılanların anahtarları
+      this.susan = new Set();   // herkes için susturulan oyuncular
+      this.kilit = false;       // kilitliyken yeni oyuncu giremez
       this.code = '';
       this.input = K.NEUTRAL;
       this.inputAt = 0;
@@ -137,7 +143,7 @@
       if (this.dead || !m || typeof m !== 'object' || !this.links.has(link)) return;
       link.heard = now();
       if (m.t === 'h') this.hello(link, m);
-      else if (m.t === 'p') { send(link.conn, { t: 'q', at: m.at }); const mik = m.m === 1; if (link.mik !== mik) { link.mik = mik; if (link.pid) this.sohbetYay(); } }
+      else if (m.t === 'p') { send(link.conn, { t: 'q', at: m.at }); if (Number.isFinite(m.g)) link.ping = K.clamp(Math.round(m.g), 0, 9999); const mik = m.m === 1; if (link.mik !== mik) { link.mik = mik; if (link.pid) this.sohbetYay(); } }
       else if (!link.pid) return;
       else if (m.t === 'i') this.game.setInput(link.pid, m.k, m.i);
       else if (m.t === 'v') {
@@ -155,8 +161,9 @@
         if (m.v > C.PROTO && this.cb.onEski) this.cb.onEski();
         return;
       }
-      const token = typeof m.token === 'string' && m.token.length >= 16 && m.token.length <= 64 ? m.token : '';
+      const token = gizli(m.token), cihaz = gizli(m.cihaz);
       if (!token) return;
+      if (this.yasak.has(token) || cihaz && this.yasak.has(cihaz)) { this.refuse(link, 'atildi'); return; }
 
       const known = this.tokens.get(token);
       if (known && this.game.players.has(known)) {
@@ -173,6 +180,7 @@
         this.game.setVeh(known, m.veh);
         this.game.setOnline(known, true);
       } else {
+        if (this.kilit) { this.refuse(link, 'kilitli'); return; }
         this.game.makeRoomForHuman();
         if (this.game.dolu) {
           // Yer yoksa en uzun süredir kopuk olan oyuncunun yeri verilir
@@ -183,6 +191,10 @@
         const p = this.game.addPlayer(m.name, m.veh);
         this.tokens.set(token, p.id);
         link.pid = p.id;
+      }
+      if (cihaz) {
+        this.cihazlar.set(link.pid, cihaz);
+        for (const [id, c] of this.cihazlar) if (c === cihaz && this.susan.has(id)) this.susan.add(link.pid); // yeni sekmeyle susturma aşılmaz
       }
       this.welcome(link);
     }
@@ -195,12 +207,34 @@
 
     // Kimin mikrofonu açık, kime ses gönderilecek. Paket kaybolabilir, saniyede bir yinelenir
     get sohbet() {
-      const l = this.peer && this.peer.id ? [[this.meId, this.peer.id, this.mik ? 1 : 0]] : [];
-      for (const q of this.links) if (q.pid) l.push([q.pid, q.conn.peer, q.mik ? 1 : 0]);
+      const l = this.peer && this.peer.id ? [[this.meId, this.peer.id, this.mik ? 1 : 0, 0, 0]] : [];
+      for (const q of this.links) if (q.pid) l.push([q.pid, q.conn.peer, q.mik ? 1 : 0, this.susan.has(q.pid) ? 1 : 0, q.ping || 0]);
       return K.cleanSohbet(l);
     }
-    sohbetYay() { const msg = { t: 'k', l: this.sohbet.map(q => [q.id, q.peer, q.mik ? 1 : 0]) }; for (const q of this.links) if (q.pid) send(q.conn, msg); }
+    sohbetYay() { const msg = { t: 'k', l: this.sohbet.map(q => [q.id, q.peer, q.mik ? 1 : 0, q.sus ? 1 : 0, q.ping]) }; for (const q of this.links) if (q.pid) send(q.conn, msg); }
     setMik(v) { this.mik = v; this.sohbetYay(); }
+
+    // ----- Oda sahibinin yetkileri -----
+    at(pid) {
+      const p = this.game.players.get(pid);
+      if (!p || pid === this.meId) return false;
+      if (!p.bot) {
+        for (const [tok, id] of this.tokens) if (id === pid) this.yasak.add(tok);
+        if (this.cihazlar.has(pid)) this.yasak.add(this.cihazlar.get(pid));
+        for (const l of [...this.links]) if (l.pid === pid) { l.pid = 0; this.refuse(l, 'atildi'); }
+      }
+      this.forget(pid);
+      this.sohbetYay();
+      return true;
+    }
+    affet() { this.yasak.clear(); }
+    sustur(pid, v) {
+      if (pid === this.meId || !this.game.players.has(pid)) return;
+      const c = this.cihazlar.get(pid);
+      for (const id of this.game.players.keys()) if (id === pid || c && this.cihazlar.get(id) === c) { if (v) this.susan.add(id); else this.susan.delete(id); }
+      if (!v) for (const [id, q] of this.cihazlar) if (c && q === c) this.susan.delete(id);
+      this.sohbetYay();
+    }
 
     packet(link, snap) {
       const p = this.game.players.get(link.pid);
@@ -301,6 +335,8 @@
     dolu: 'Oda dolu. Kurucu oyuncu sınırını artırabilir ya da biri çıkınca girebilirsin.',
     surum: 'Oyunun yeni sürümü çıktı. Odadaki herkes sayfayı yenilesin, sonra tekrar deneyin.',
     kapandi: 'Odayı kuran kişi oyunu kapattı.',
+    atildi: 'Oda sahibi seni odadan çıkardı.',
+    kilitli: 'Oda kilitli. Oda sahibinden kilidi açmasını iste.',
     baska: 'Bu oyuncu başka bir sekmede açıldı. Oyuna oradan devam et.'
   };
 
@@ -398,7 +434,7 @@
       const slept = t - (this.lastPulse || t) > 4000;
       this.lastPulse = t;
       if (this.welcomed) {
-        send(this.conn, { t: 'p', at: Math.round(t), m: this.mik ? 1 : 0 });
+        send(this.conn, { t: 'p', at: Math.round(t), m: this.mik ? 1 : 0, g: Math.round(this.ping) });
         if (!slept && t - this.heard > C.PEER_TIMEOUT_MS) this.retry();
       } else {
         this.hello();
@@ -406,7 +442,7 @@
       }
     }
 
-    hello() { send(this.conn, { t: 'h', v: C.PROTO, name: this.name, veh: this.veh, token: this.token }); }
+    hello() { send(this.conn, { t: 'h', v: C.PROTO, name: this.name, veh: this.veh, token: this.token, cihaz: this.cb.cihaz || '' }); }
 
     fail(msg, why) {
       if (this.dead) return;

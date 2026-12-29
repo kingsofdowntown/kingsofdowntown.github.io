@@ -6,9 +6,9 @@
   const quiet = fn => { try { return fn(); } catch (e) { /* kapanırken oluşan hatalar önemsiz */ } };
   const KIMLIK = /^[\w-]{4,80}$/;
 
-  // Hostun listesi: [oyuncu no, bağlantı kimliği, mikrofon açık mı]
+  // Hostun listesi: [oyuncu no, bağlantı kimliği, mikrofon açık mı, oda sahibi susturdu mu, ping]
   K.cleanSohbet = l => !Array.isArray(l) ? [] : l.filter((q, i) => i < K.CFG.MAX_PLAYERS && Array.isArray(q) && Number.isInteger(q[0]) && q[0] > 0 && typeof q[1] === 'string' && KIMLIK.test(q[1]))
-    .map(q => ({ id: q[0], peer: q[1], mik: q[2] === 1 }));
+    .map(q => ({ id: q[0], peer: q[1], mik: q[2] === 1 && q[3] !== 1, sus: q[3] === 1, ping: Number.isFinite(q[4]) ? K.clamp(Math.round(q[4]), 0, 9999) : 0 }));
 
   // Konuşmaya yeten düşük bant, sessizken neredeyse sıfır
   K.sesSdp = sdp => String(sdp).replace(/a=fmtp:(\d+) ([^\r\n]*useinbandfec[^\r\n]*)/g, (m, n, o) => /maxaveragebitrate/.test(o) ? m : 'a=fmtp:' + n + ' ' + o + ';maxaveragebitrate=24000;usedtx=1;stereo=0');
@@ -26,12 +26,13 @@
       this.giden = new Map(); // kimlik -> { call, at, kez }
       this.gelen = new Map(); // kimlik -> { call, ses }
       this.konusan = new Set();
+      this.kisik = new Set(); // bu oyuncunun kendisi için susturdukları
       this.cagri = c => this.gelenCagri(c);
       document.addEventListener('visibilitychange', () => this.sustur());
       setInterval(() => this.adim(), 250);
     }
 
-    baslat(oturum) { this.kapat(); this.oturum = oturum; }
+    baslat(oturum) { this.kapat(); this.oturum = oturum; this.kisik.clear(); this.susum = false; }
     kapat() {
       this.mikKapat();
       for (const k of [...this.gelen.keys()]) this.gelenBitir(k);
@@ -44,6 +45,7 @@
       if (!ac) { this.mikKapat(); this.cb.degisti(); return; }
       if (this.mik || this.bekliyor || !this.oturum) return;
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { this.cb.hata('Bu tarayıcı mikrofonu açamıyor.'); return; }
+      if (this.susum) { this.cb.hata('Oda sahibi seni susturdu.'); return; }
       this.bekliyor = true; this.cb.degisti();
       const oturum = this.oturum;
       try {
@@ -71,21 +73,25 @@
 
     hoparlorAyarla(ac) {
       this.hoparlor = ac; this.store.set('hoparlor', ac ? 'acik' : 'kapali');
-      for (const q of this.gelen.values()) if (q.ses) { q.ses.muted = !ac; if (ac) quiet(() => q.ses.play().catch(() => {})); }
+      for (const q of this.gelen.values()) if (q.ses) { q.ses.muted = this.kapali(q.call.peer); if (ac) quiet(() => q.ses.play().catch(() => {})); }
       this.cb.degisti();
     }
+
+    // Hoparlör kapalıysa ya da oyuncu o kişiyi susturduysa duyulmaz
+    kapali(peer) { const x = this.liste().find(q => q.peer === peer); return !this.hoparlor || !!x && (x.sus || this.kisik.has(x.id)); }
+    kisayim(id, v) { if (v) this.kisik.add(id); else this.kisik.delete(id); for (const q of this.gelen.values()) if (q.ses) q.ses.muted = this.kapali(q.call.peer); this.cb.degisti(); }
 
     liste() { return this.oturum ? this.oturum.sohbet : []; }
 
     gelenCagri(call) {
-      if (!call || call.type !== 'media' || !this.oturum || !this.liste().some(q => q.peer === call.peer)) { quiet(() => call.close()); return; }
+      if (!call || call.type !== 'media' || !this.oturum || !this.liste().some(q => q.peer === call.peer && !q.sus)) { quiet(() => call.close()); return; }
       this.gelenBitir(call.peer);
       const q = { call, ses: null };
       this.gelen.set(call.peer, q);
       call.on('stream', s => {
         const iz = s.getAudioTracks();
         if (!iz.length || this.gelen.get(call.peer) !== q || q.ses) return;
-        q.ses = new Audio(); q.ses.autoplay = true; q.ses.playsInline = true; q.ses.muted = !this.hoparlor;
+        q.ses = new Audio(); q.ses.autoplay = true; q.ses.playsInline = true; q.ses.muted = this.kapali(call.peer);
         q.ses.srcObject = new MediaStream(iz);
         quiet(() => q.ses.play().catch(() => { q.bekle = true; })); // tarayıcı dokunuş isterse sonraki adımda yeniden denenir
       });
@@ -112,6 +118,8 @@
         this.giden.clear();
       }
       const p = this.peer, t = performance.now(), l = this.liste(), ben = p && p.id;
+      const susum = l.some(q => q.id === o.meId && q.sus);
+      if (susum !== !!this.susum) { this.susum = susum; if (susum) this.mikKapat(); this.cb.degisti(); this.cb.hata(susum ? 'Oda sahibi seni susturdu.' : 'Yeniden konuşabilirsin.'); }
       for (const k of [...this.gelen.keys()]) if (!l.some(q => q.peer === k && q.mik)) this.gelenBitir(k);
       for (const [k, q] of [...this.giden]) if (!l.some(x => x.peer === k)) { quiet(() => q.call && q.call.close()); this.giden.delete(k); }
       if (this.mik && p && !p.destroyed) {
@@ -141,10 +149,10 @@
         const q = this.gelen.get(x.peer), pc = q && q.call.peerConnection;
         if (q && q.bekle && q.ses && this.hoparlor) { q.bekle = false; quiet(() => q.ses.play().catch(() => { q.bekle = true; })); }
         if (pc && x.peer !== ben && quiet(() => duz(pc.getReceivers()))) (this.son = this.son || {})[x.id] = performance.now();
-        if (this.son && performance.now() - this.son[x.id] < 700) yeni.add(x.id); // kelime arasında yanıp sönmesin
+        if (this.son && performance.now() - this.son[x.id] < 700 && !x.sus && !this.kisik.has(x.id)) yeni.add(x.id); // kelime arasında yanıp sönmesin
       }
       const eski = this.konusan; this.konusan = yeni;
-      const mik = l.map(q => q.id + (q.mik ? '+' : '-')).join();
+      const mik = l.map(q => q.id + (q.sus ? '!' : q.mik ? '+' : '-')).join();
       if (mik !== this.sonMik || eski.size !== yeni.size || [...yeni].some(i => !eski.has(i))) { this.sonMik = mik; this.cb.degisti(); }
     }
   };

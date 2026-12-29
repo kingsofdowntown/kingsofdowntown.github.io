@@ -77,6 +77,10 @@
       this.scene.add(sun, sun.target);
 
       this.box = new T.BoxGeometry(1, 1, 1);
+      // Gölge kalıbı: gövde ve kabin iki kutu, ekranda görünmez
+      const kalip = [[-0.01, 0.35, 0.94, 0.42, 0.9], [-0.07, 0.75, 0.42, 0.4, 0.78]].map(([x, y, l, h, w]) => new T.BoxGeometry(l, h, w).translate(x, y, 0).toNonIndexed().attributes.position.array);
+      this.kalip = new T.BufferGeometry(); this.kalip.setAttribute('position', new T.Float32BufferAttribute([...kalip[0], ...kalip[1]], 3));
+      this.kalipMat = new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
       this.box5 = new T.BoxGeometry(1, 1, 1); this.box5.setIndex([...this.box5.index.array].filter((_, i) => i < 18 || i > 23)); this.box5.clearGroups(); // alt yüzü yok, görünmez
       this.cyl = new T.CylinderGeometry(1, 1, 1, 28);
       this.ince = new T.CylinderGeometry(1, 1, 1, 8); // direk, gövde, köprü ayağı
@@ -97,7 +101,7 @@
       this.camA = 0;
       this.camBack = 1;
       this.look = null;       // kameranın baktığı nokta
-      this.safe = { t: 0, r: 0 };
+      this.safe = { t: 0, r: 0, l: 0 };
       this.fx = new K.Effects(this.scene);
       this.gokYenile();
 
@@ -480,9 +484,16 @@
         }
       }
       const agac = (P, N, C1, mat, golge) => {
-        const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('color', new T.Float32BufferAttribute(C1, 3));
-        if (N) g.setAttribute('normal', new T.Float32BufferAttribute(N, 3));
-        const m = new T.Mesh(g, mat); m.frustumCulled = false; m.receiveShadow = !!N; m.castShadow = !!golge; this.world.add(m); return m;
+        const bolge = new Map(), KARE = 2600;
+        for (let i = 0; i < P.length; i += 9) {
+          const k = Math.floor(P[i] / KARE) + ':' + Math.floor(P[i + 2] / KARE); let b = bolge.get(k); if (!b) bolge.set(k, b = [[], [], []]);
+          for (let j = i; j < i + 9; j++) { b[0].push(P[j]); if (N) b[1].push(N[j]); b[2].push(C1[j]); }
+        }
+        for (const [p, n, c] of bolge.values()) {
+          const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); g.setAttribute('color', new T.Float32BufferAttribute(c, 3));
+          if (N) g.setAttribute('normal', new T.Float32BufferAttribute(n, 3));
+          const m = new T.Mesh(g, mat); m.receiveShadow = !!N; m.castShadow = !!golge; this.world.add(m);
+        }
       };
       const isikli = this.mats.get('isikli') || new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }); this.mats.set('isikli', isikli);
 
@@ -640,6 +651,7 @@
       const boya = add(model.paint, this.parlak('boya' + police + color, { color: renk, roughness: 0.27, metalness: 0.5, envMapIntensity: 1.25 })); boya.receiveShadow = true;
       const mat = this.parlak('mat', { vertexColors: true, roughness: 0.75, metalness: 0.1, envMapIntensity: 0.6 });
       add(model.detail, mat).castShadow = false;
+      const golge = add(this.kalip, this.kalipMat); golge.scale.set(model.l, model.roof, model.w);
       const cam = add(model.gloss, this.parlak('cam', { vertexColors: true, roughness: 0.06, metalness: 0.45, envMapIntensity: 1.2 }));
       add(model.glow, this.glow).castShadow = false;
       const stop = add(model.stop, this.glow); stop.castShadow = false;
@@ -662,7 +674,7 @@
       const label = tag ? this.makeTag(name, tag, model.roof + 24) : null;
       if (label) g.add(label);
       this.scene.add(g);
-      return { g, body, kasa, stop, boya, cam, wr: model.wr, lights, shadow, label, wheels, steer: 0, a: null, v: 0, yat: 0, yatV: 0, egil: 0, egilV: 0, fren: 0, itis: 0, impactRoll: 0, prevVx: null, prevVy: 0, prevHit: 0, prevZ: 0, prevVz: 0, bodyLand: 0, camLand: 0 };
+      return { g, body, kasa, stop, boya, cam, golge, wr: model.wr, lights, shadow, label, wheels, steer: 0, a: null, v: 0, yat: 0, yatV: 0, egil: 0, egilV: 0, fren: 0, itis: 0, impactRoll: 0, prevVx: null, prevVy: 0, prevHit: 0, prevZ: 0, prevVz: 0, bodyLand: 0, camLand: 0 };
     }
 
     // Tekerlekler yola göre döner. Kendi arabanda ön teker basılan düğmeye bakar, ötekilerde gidişten bulunur
@@ -756,7 +768,7 @@
         o.body.rotation.z = c.z ? K.clamp(c.vz / 620, -0.45, 0.35) : 0;
         this.turnWheels(o, c, dt, c.id === meId && this.kontrol);
         // Uzakta birkaç nokta kalan tekerlek ve cam ayrıntısı çizilmez
-        const uzak = !v.vitrin && Math.hypot(c.x - cam.x, c.y - cam.z) > 1200; const yakin = Math.hypot(c.x - cam.x, c.y - cam.z) < 170; for (const w of o.wheels) { w.visible = !uzak; w.castShadow = yakin; } o.stop.visible = !uzak; o.boya.castShadow = v.vitrin || Math.hypot(c.x - cam.x, c.y - cam.z) < 650; o.cam.castShadow = v.vitrin || c.id === meId;
+        const uzak = !v.vitrin && Math.hypot(c.x - cam.x, c.y - cam.z) > 1200; const yakin = Math.hypot(c.x - cam.x, c.y - cam.z) < 170; for (const w of o.wheels) { w.visible = !uzak; w.castShadow = yakin; } o.stop.visible = !uzak; o.boya.castShadow = v.vitrin || c.id === meId; o.golge.visible = !o.boya.castShadow && Math.hypot(c.x - cam.x, c.y - cam.z) < 650; o.cam.castShadow = v.vitrin || c.id === meId;
         o.shadow.visible = !f && (c.z <= 0 || this.map.kind !== 'pist' || K.onTrack(this.map, c.x, c.y, K.bolum(this.map, c)));
         o.shadow.position.y = this.map.kind === 'pist' ? 0.8 : this.map.kind === 'sumo' ? 1.4 : 0.9;
         if (o.lights) { const a = Math.floor(now / 160) % 2; o.lights[0].visible = !!a; o.lights[1].visible = !a; }
@@ -991,10 +1003,11 @@
       g.clearRect(0, 0, w, h);
       if (v.phase === 'sonuc' || v.phase === 'podyum') return;
       this.hizCizgisi(me && !me.out && !me.fall && !this.izle ? me : null);
-      const S = Math.min(116, Math.min(w, h) * 0.3);
+      // Ekran düğmeleri gizliyken (klavye, oyun kolu) harita sol alta iner
+      const hud = this.hudEl || (this.hudEl = document.getElementById('hud')), masa = !!hud && hud.classList.contains('tuslu') && w >= 760, S = masa ? Math.round(K.clamp(h * 0.26, 110, 200)) : Math.min(116, Math.min(w, h) * 0.3);
       if (v.map.kind !== 'sumo') {
         const m = this.mini && this.mini.S === S ? this.mini : this.drawMini(v.map, S);
-        const X = w - S - 12 - this.safe.r, Y = 12 + this.safe.t;
+        const X = masa ? 14 + this.safe.l : w - S - 12 - this.safe.r, Y = masa ? h - S - 14 : 12 + this.safe.t;
         g.drawImage(m.c, X, Y, S, S);
         for (const c of v.cars) {
           if (me && c.id === me.id) continue;
@@ -1004,7 +1017,7 @@
         }
         if (me) this.arrow(X + me.x * m.k + m.ox, Y + me.y * m.k + m.oy, me.a, 7, '#ffffff');
       }
-      if (me && !me.out && !me.fall && !this.over.parentNode.querySelector('#hud[hidden]')) this.gosterge(v, me, w - 12 - this.safe.r, 12 + this.safe.t + (v.map.kind === 'sumo' ? 0 : S + 8));
+      if (me && !me.out && !me.fall && !this.over.parentNode.querySelector('#hud[hidden]')) masa ? this.gosterge(v, me, 14 + this.safe.l + (v.map.kind === 'sumo' ? 116 : S + 124), h - 54) : this.gosterge(v, me, w - 12 - this.safe.r, 12 + this.safe.t + (v.map.kind === 'sumo' ? 0 : S + 8));
     }
 
     // Yüksek hızda ve hava koridorunda ekranın kenarından akan ince çizgiler
@@ -1027,7 +1040,7 @@
     gosterge(v, me, sag, y) {
       const g = this.g, hiz = Math.hypot(me.vx, me.vy), geri = Math.cos(me.a) * me.vx + Math.sin(me.a) * me.vy < -4;
       const devir = geri ? 0.3 : K.devir(K.oran(me), me.vit || 1), en = 116, x = sag - en;
-      g.fillStyle = 'rgba(18,20,31,.66)'; g.fillRect(x, y, en, 40);
+      g.fillStyle = 'rgba(0,0,0,.6)'; g.fillRect(x, y, en, 40);
       g.fillStyle = 'rgba(245,241,230,.2)'; g.fillRect(x + 8, y + 31, en - 16, 4);
       g.fillStyle = devir > 0.93 ? '#ff4b3e' : '#f5f1e6'; g.fillRect(x + 8, y + 31, (en - 16) * devir, 4);
       g.fillStyle = '#f5f1e6'; g.textBaseline = 'alphabetic'; g.textAlign = 'right'; g.font = '800 22px system-ui, sans-serif';

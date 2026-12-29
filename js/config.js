@@ -12,7 +12,7 @@
     TAGLINE: 'Kings of Downtown',
 
     // Ağ protokolü değişirse artır: eski sayfası açık kalan oyuncu uyarı alır.
-    PROTO: 20,
+    PROTO: 21,
     ROOM_PREFIX: 'nab-oda-v1-',
     CODE_LEN: 5,
     CODE_ALPHABET: 'ABCDEFGHJKMNPQRSTUVWXYZ23456789',

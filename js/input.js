@@ -12,7 +12,7 @@
     for (const g of l) {
       if (!g || !g.connected || g.mapping !== 'standard') continue;
       const b = i => !!g.buttons[i] && (g.buttons[i].pressed || g.buttons[i].value > 0.3);
-      return { yon: K.clamp(olu(g.axes[0]) + (b(15) ? 1 : 0) - (b(14) ? 1 : 0), -1, 1), gaz: b(7), fren: b(6), el: b(0) || b(5), menu: b(9), x: olu(g.axes[2]), y: olu(g.axes[3]), g };
+      return { yon: K.clamp(olu(g.axes[0]) + (b(15) ? 1 : 0) - (b(14) ? 1 : 0), -1, 1), gaz: b(7), fren: b(6), el: b(0) || b(5), menu: b(9), liste: b(8), don: b(3), x: olu(g.axes[2]), y: olu(g.axes[3]), g };
     }
     return null;
   };
@@ -44,6 +44,9 @@
       window.addEventListener('keydown', e => { if (!this.enabled || !MAP[e.code] || e.target.tagName === 'INPUT') return; this.keys.add(MAP[e.code]); this.tuslu(true); e.preventDefault(); });
       window.addEventListener('pointerdown', e => { if (e.pointerType === 'touch') this.tuslu(false); }, true);
       this.tuslu(matchMedia('(hover: hover) and (pointer: fine)').matches);
+      // R basılı tutulunca yola döner; yanlışlıkla dokunmak yetmez
+      window.addEventListener('keydown', e => { if (e.code === 'KeyR' && this.enabled && !e.repeat && e.target.tagName !== 'INPUT') this.rAt = performance.now(); });
+      window.addEventListener('keyup', e => { if (e.code === 'KeyR') this.rAt = 0; });
       window.addEventListener('keyup', e => { if (MAP[e.code] && this.keys.delete(MAP[e.code])) e.preventDefault(); });
       window.addEventListener('blur', () => this.clear());
       document.addEventListener('visibilitychange', () => { if (document.hidden) this.clear(); });
@@ -57,17 +60,20 @@
       const down = new Set(this.pedals.values());
       for (const k in this.btns) this.btns[k].classList.toggle('on', down.has(k));
     }
-    clear() { this.keys.clear(); this.touch.clear(); this.pedals.clear(); this.steer = 0; this.paint(); }
+    don() { this.donAt = performance.now() + 150; }
+    clear() { this.rAt = this.yAt = 0; this.keys.clear(); this.touch.clear(); this.pedals.clear(); this.steer = 0; this.paint(); }
     enable(v) { if (this.enabled === v) return; this.enabled = v; if (!v) this.clear(); }
     configure(settings) { this.settings = settings; }
     read() {
       const t = performance.now(), dt = Math.min((t - this.at) / 1000, 0.1); this.at = t;
       if (!this.enabled) return K.NEUTRAL;
       const kol = this.kol = K.kol(); if (kol && (kol.yon || kol.gaz || kol.fren)) this.tuslu(true);
+      if (!(kol && kol.don)) this.yAt = 0; else if (!this.yAt) this.yAt = t;
+      if (this.rAt && t - this.rAt > 500) { this.rAt = 0; this.don(); } if (this.yAt && t - this.yAt > 500) { this.yAt = t + 1e9; this.don(); }
       const want = this.dir() || (kol ? kol.yon : 0), step = C.STEER_RATE * K.Ayarlar.steerRate(this.settings) * (want ? 1 : 2) * dt;
       this.steer = K.clamp(want, this.steer - step, this.steer + step);
       const down = key => this.keys.has(key) || [...this.pedals.values()].includes(key);
-      return [Math.round(this.steer * 100) / 100, down('fren') || kol && kol.fren ? -1 : down('gaz') || kol && kol.gaz ? 1 : 0, down('el') || kol && kol.el ? 1 : 0];
+      return [Math.round(this.steer * 100) / 100, down('fren') || kol && kol.fren ? -1 : down('gaz') || kol && kol.gaz ? 1 : 0, t < (this.donAt || 0) ? 2 : down('el') || kol && kol.el ? 1 : 0];
     }
   };
 

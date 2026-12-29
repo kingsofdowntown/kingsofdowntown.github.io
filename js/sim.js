@@ -29,12 +29,12 @@
     return { body: clamp(body, C.LAND_BODY_SOFT, C.LAND_BODY_MAX), camera: clamp(camera, C.LAND_CAM_SOFT, C.LAND_CAM_MAX) };
   };
 
-  // Kontrol: [direksiyon -1..1, gaz -1..1, el freni 0/1]
+  // Kontrol: [direksiyon -1..1, gaz -1..1, el freni 0/1, 2 ise yarışta yola dön]
   K.NEUTRAL = Object.freeze([0, 0, 0]);
   K.cleanInput = function (raw) {
     if (!Array.isArray(raw)) return K.NEUTRAL;
     const num = v => (typeof v === 'number' && isFinite(v)) ? clamp(v, -1, 1) : 0;
-    return [num(raw[0]), num(raw[1]), raw[2] === 1 ? 1 : 0];
+    return [num(raw[0]), num(raw[1]), raw[2] === 1 || raw[2] === 2 ? raw[2] : 0];
   };
 
   // w: dönüş hızı. done: yarışı bitirdi. out: sumoda elendi.
@@ -283,6 +283,8 @@
 
     const sumo = map.kind === 'sumo', yol = map.kind === 'pist' ? K.bolum(map, c) : -1;
     const air = c.z > 0 || c.vz > 0, yer = K.yer(map, c.x, c.y, yol);
+    // Oyuncu isterse son geçtiği bölümün başına döner; zaman kaybettirir, üst üste kullanılamaz
+    if (inp[2] === 2 && map.kind === 'pist' && !c.ghost) { c.fall = C.FALL_TIME; c.offRoute = 2; return; }
     const gas = inp[1], fren = !!inp[2];
     const spec = K.SPECS[K.cleanVeh(c.veh)], steer = inp[0], top = vmax * spec.top * (1 + C.KORIDOR_HIZ * c.kor);
     if (air) {
@@ -667,7 +669,9 @@
       } else if (this.mode === 'sumo') {
         this.spawnSumo();
       } else {
-        for (const p of on) this.spawnRacer(p);
+        // Kalkış: puanı az olan önde, eşitler kurayla dizilir
+        const kura = new Map(on.map(p => [p, Math.random()]));
+        for (const p of on.slice().sort((a, b) => a.score - b.score || kura.get(a) - kura.get(b))) this.spawnRacer(p);
       }
       this.phase = 'geri';
       this.left = C.COUNTDOWN;
@@ -718,7 +722,7 @@
         const p = this.players.get(f.id);
         if (!p) return;
         this.give(gained, p, type === 'yaris' && !f.secs ? C.RACE_DNF : C.RANK_PTS[Math.min(i, C.RANK_PTS.length - 1)]);
-        rows.push([p.name + (p.bot ? ' · bot' : ''), Math.round(f.secs * 100) / 100]);
+        rows.push([p.name + (p.bot ? ' · bot' : ''), Math.round(f.secs * 100) / 100, p.id]);
       });
       this.close({ type, order: rows, gained });
     }

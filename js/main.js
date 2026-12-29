@@ -37,6 +37,7 @@
   let lastTry = null;       // hata ekranındaki "Tekrar dene"
   let signalOk = true;
   let token = '';           // depolama kapalıysa bile aynı oyuncu olarak dönebilmek için
+  let cihaz = '';           // odadan atılan, yeni sekmeyle geri dönemesin diye
   let who = new Map();      // oyuncu no -> { name, veh, score, online }
   let shownKey = '';
 
@@ -78,6 +79,7 @@
     paintSoundButtons();
     ask(false);
     if (!v && document.activeElement) document.activeElement.blur();
+    if (v) $('yolaDon').hidden = !(screen === 'oyun' && renderer.map && renderer.map.kind === 'pist' && renderer.kontrol && !renderer.izle);
     if (v) $('lobiyeDon').hidden = !(session && session.isHost);
   }
 
@@ -161,6 +163,62 @@
     settingsFromMenu = false;
     if (fromPop) history.pushState(null, '');
   }
+
+  // ---------- Oyuncu listesi ----------
+  // 'bak': Tab basılıyken yalnız görünür. 'ac': menüden ya da lobiden açılır, düğmeleri çalışır
+  let listeHal = '', listeKey = '', emin = 0, eminAn = 0;
+  function listeGoster(hal) {
+    if (hal === listeHal) return;
+    const menuden = listeHal === 'ac' && menuOpen;
+    listeHal = hal; listeKey = ''; emin = 0;
+    $('oyuncuListe').hidden = !hal; $('oyuncuListe').classList.toggle('bak', hal === 'bak');
+    if (menuden) $('menu').hidden = false;
+    if (hal === 'ac') $('menu').hidden = true;
+    paintListePanel();
+  }
+  function paintListePanel() {
+    if (!listeHal) return;
+    if (!session) { listeGoster(''); return; }
+    if (emin && performance.now() - eminAn > 3000) emin = 0;
+    const ses2 = new Map(sohbet.liste().map(q => [q.id, q])), kurucu = session.isHost, n = [...who.values()].filter(p => p.online).length;
+    const sirali = [...who].sort((a, b) => b[1].score - a[1].score || a[0] - b[0]);
+    const durum = q => !q ? '' : q.sus ? 'susturuldu' : sohbet.kisik.has(q.id) ? 'sesi kapalı' : q.mik ? 'mikrofon açık' : '';
+    $('listeOda').textContent = session.code + ' · ' + n + '/' + (session.roster.sinir || C.MAX_PLAYERS);
+    const key = JSON.stringify([listeHal, emin, kurucu && [session.kilit, session.yasak.size], sirali.map(([id, p]) => [id, p.name, p.online, p.bot, durum(ses2.get(id))])]);
+    if (key !== listeKey) {
+      listeKey = key;
+      $('kilit').hidden = !kurucu; $('affet').hidden = !(kurucu && session.yasak.size);
+      if (kurucu) { $('kilit').setAttribute('aria-pressed', String(session.kilit)); $('kilit').textContent = session.kilit ? 'Kilidi aç' : 'Odayı kilitle'; }
+      $('listeSatirlar').replaceChildren(...sirali.map(([id, p]) => {
+        const q = ses2.get(id), ben = id === session.meId, li = el('li', null, (ben ? 'ben ' : '') + (p.online ? '' : 'yok')), ad = el('span', p.name, 'ad'), d = durum(q);
+        li.dataset.id = id; li.style.setProperty('--renk', K.colorOf(id));
+        const not = !p.online ? 'koptu' : p.bot ? 'bot' : [ben ? 'sen' : '', id === 1 ? 'oda sahibi' : ''].filter(Boolean).join(', ');
+        if (not) ad.append(el('small', not));
+        if (d) ad.append(el('small', d, d === 'mikrofon açık' ? 'mik' : 'sus'));
+        li.append(ad);
+        if (!ben && listeHal === 'ac') {
+          const is = el('div', null, 'isler'), dugme = (yazi, cls, fn) => { const b = el('button', yazi, cls); b.type = 'button'; b.onclick = () => { fn(); paintListePanel(); }; is.append(b); };
+          if (!p.bot && p.online) {
+            if (kurucu) dugme(q && q.sus ? 'Sesini aç' : 'Sustur', '', () => session.sustur(id, !(q && q.sus)));
+            else if (!(q && q.sus)) dugme(sohbet.kisik.has(id) ? 'Sesini aç' : 'Sesini kapat', '', () => sohbet.kisayim(id, !sohbet.kisik.has(id)));
+          }
+          if (kurucu) dugme(emin === id ? 'Emin misin?' : 'At', emin === id ? 'at emin' : 'at', () => { if (emin === id || p.bot) { emin = 0; if (session.at(id)) toast(p.name + ' odadan çıkarıldı'); } else { emin = id; eminAn = performance.now(); } });
+          if (is.children.length) { li.classList.add('isli'); li.append(is); }
+        }
+        li.append(el('b'), el('em'));
+        return li;
+      }));
+    }
+    for (const li of $('listeSatirlar').children) {
+      const id = +li.dataset.id, p = who.get(id), q = ses2.get(id), ping = q && p && p.online && !p.bot && id !== 1 ? id === session.meId ? Math.round(session.ping || q.ping) : q.ping : 0;
+      if (p) text2(li.querySelector('b'), String(p.score));
+      const e = li.querySelector('em'); text2(e, ping ? ping + ' ms' : '–');
+      e.className = !ping ? '' : ping < 90 ? 'iyi' : ping < 180 ? 'orta' : 'kotu';
+      li.classList.toggle('konusuyor', sohbet.konusan.has(id));
+    }
+  }
+  const text2 = (e, v) => { if (e.textContent !== v) e.textContent = v; };
+  setInterval(paintListePanel, 500);
 
   // Odayı kapatma onayı. confirm() kullanılmaz: hostun oyununu herkes için dondurur
   function ask(v) { $('onay').hidden = !v; $('menuKart').hidden = v; }
@@ -253,6 +311,7 @@
   }
 
   function end() {
+    listeGoster('');
     if (session) session.close();
     session = null;
     who = new Map();
@@ -312,7 +371,9 @@
       token = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('');
     }
     store.set('anahtar', token, 'sessionStorage');
+    if (!cihaz) { cihaz = store.get('cihaz') || [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join(''); store.set('cihaz', cihaz); }
     session = new K.Client(code, readName(), veh, token, {
+      cihaz,
       onWait: wait,
       onJoin: () => { drawInvite(); show('lobi'); keepAwake(true); },
       onFail: async (msg, why) => {
@@ -366,8 +427,13 @@
   // ---------- Lobi ----------
   function onRoster() {
     if (!session) return;
-    const r = session.roster;
+    const r = session.roster, once = who;
     who = new Map(r.list.map(p => [p[0], { name: p[1], score: p[2], online: !!p[3], veh: p[4], bot: !!p[5] }]));
+    // Giren ve çıkan arkadaşlar haber verilir
+    if (once.has(session.meId)) {
+      const giren = [...who].filter(([id, p]) => !p.bot && p.online && !(once.get(id) || {}).online).map(q => q[1].name), cikan = [...once].filter(([id, p]) => !p.bot && p.online && !(who.get(id) || {}).online).map(q => q[1].name);
+      if (giren.length) toast(giren.join(', ') + ' katıldı'); else if (cikan.length) toast(cikan.join(', ') + ' ayrıldı');
+    }
     const list = $('oyuncular');
     list.replaceChildren(...[...who].map(([id, p]) => {
       const li = el('li', null, p.online ? '' : 'yok');
@@ -399,6 +465,7 @@
     $('botCok').disabled = who.size >= sinir;
     paintCars();
     paintSohbet();
+    paintListePanel();
     shownKey = '';
   }
 
@@ -478,6 +545,36 @@
     return 0;
   }
   const BITIS_YAZI = 4;
+
+  // Olay akışı: kim kimi düşürdü, kim bitirdi, kim öne geçti
+  const akis = { round: -1, once: new Map(), dokunan: new Map(), lider: 0, aday: 0, adayAn: 0, sira: 0, siraAn: 0 };
+  function akisYaz(yazi, ben) {
+    const b = $('akis'), d = el('div', yazi, ben ? 'ben' : '');
+    b.append(d); while (b.children.length > 4) b.firstChild.remove();
+    setTimeout(() => d.remove(), 5000);
+  }
+  function akisIzle(v) {
+    if (akis.round !== v.round) { akis.round = v.round; akis.once.clear(); akis.dokunan.clear(); akis.lider = akis.aday = akis.sira = 0; $('akis').replaceChildren(); }
+    if (v.phase !== 'oyun' && v.phase !== 'sonuc' || v.solo) return;
+    const ad = id => (who.get(id) || { name: '' }).name, ben = session.meId;
+    for (const c of v.cars) {
+      const o = akis.once.get(c.id) || { hit: 0, dus: false, done: c.done }, dus = c.fall > 0 || c.out;
+      if (v.mode === 'sumo') {
+        if (c.hit > o.hit + 0.05) { let en = 80, kim = 0; for (const q of v.cars) { const d = q.id !== c.id && !q.out ? Math.hypot(q.x - c.x, q.y - c.y) : 1e9; if (d < en) { en = d; kim = q.id; } } if (kim) akis.dokunan.set(c.id, { kim, an: v.el }); }
+        if (dus && !o.dus) { const s = akis.dokunan.get(c.id), it = s && v.el - s.an < 4 ? s.kim : 0; akisYaz(it ? ad(it) + ' ▸ ' + ad(c.id) : ad(c.id) + ' düştü', it === ben || c.id === ben); }
+      } else if (c.done && !o.done && gecis.bitis.has(c.id)) akisYaz([...gecis.bitis.keys()].indexOf(c.id) + 1 + '. ' + ad(c.id) + ' · ' + dakika(gecis.bitis.get(c.id)), c.id === ben);
+      akis.once.set(c.id, { hit: c.hit, dus, done: c.done });
+    }
+  }
+  // Sıra değişince yazı kısa süre renklenir, öne geçişte ses çıkar
+  function siraIzle(v, sira, lider, now) {
+    if (v.phase !== 'oyun' || v.solo) return;
+    if (lider !== akis.aday) { akis.aday = lider; akis.adayAn = now; }
+    else if (lider !== akis.lider && now - akis.adayAn > 1500) { if (v.el > 6) akisYaz((who.get(lider) || { name: '' }).name + ' öne geçti', lider === session.meId); akis.lider = lider; }
+    if (!sira || sira === akis.sira || now - akis.siraAn < 900) return;
+    if (akis.sira && v.el > 3) { const art = sira < akis.sira, r = $('rol'); r.classList.remove('art', 'dus'); void r.offsetWidth; r.classList.add(art ? 'art' : 'dus'); if (art) ses.tone(720, 0.09, 0.03, 'sine', 960); }
+    akis.sira = sira; akis.siraAn = now;
+  }
   const isFinal = () => { const t = session.roster.tur; return !!t && t[0] === t[1]; };
 
   function hud(v, now) {
@@ -486,6 +583,7 @@
     const chase = v.mode === 'kovalama', thief = v.runnerId === session.meId;
     const runner = who.get(v.runnerId), kosu = v.mode === 'parkur' || v.mode === 'yuzyuze';
     if (kosu) yarisIzle(v);
+    akisIzle(v);
     const benBitis = kosu && meCar && meCar.done && v.phase === 'oyun' ? gecis.bitis.get(meCar.id) : undefined;
 
     // Rol
@@ -501,6 +599,7 @@
     } else {
       const order = v.cars.map(c => ({ id: c.id, p: K.raceProgress(c, v.map) })).sort((a, b) => b.p - a.p);
       const place = order.findIndex(o => o.id === session.meId) + 1;
+      if (order.length > 1) siraIzle(v, meCar && !meCar.done ? place : 0, order[0].id, now);
       const total = v.map.routes[0].length - 1, sn = place > 1 ? fark(order[place - 2].id, order[place - 1].p, v.el) : place === 1 && order[1] ? fark(session.meId, order[1].p, v.el) : 0;
       const ara = sn > 0.05 && sn < 60 && v.phase === 'oyun' ? ' · ' + (place > 1 ? 'öndekiyle ' : 'arkadakiyle ') + saniye(sn) + ' sn' : '';
       text('rol', !meCar ? 'İZLİYORSUN' : meCar.done ? 'BİTİRDİN' : v.solo ? K.MODES[v.mode].ad.toLocaleUpperCase('tr') : place + '. SIRADASIN');
@@ -573,21 +672,27 @@
     else {
       const first = r.order[0], alone = r.order.length < 2, sumo = r.type === 'sumo';
       title = !first || !first[1] ? 'Süre doldu' : alone ? (sumo ? secs(first[1]) + ' dayandın!' : 'Bitirdin!') : first[0] + ' kazandı!';
-      sub = alone ? (sumo ? '' : r.order.map(o => o[1] ? secs(o[1]) : 'Bitiremedin').join(' · ')) : r.order.map((o, i) => (i + 1) + '. ' + o[0] + (sumo ? '' : ' ' + (o[1] ? secs(o[1]) : 'DNF'))).join(' · ');
+      sub = alone ? (sumo ? '' : r.order.map(o => o[1] ? secs(o[1]) : 'Bitiremedin').join(' · ')) : rows[0][1].score ? 'Toplam puanda önde: ' + rows[0][1].name : '';
     }
     if (!podium && isFinal()) sub += ' Final turu: puanlar iki kat.';
     $('sonucBaslik').textContent = title;
     $('sonucAlt').textContent = sub;
-    $('puanlar').replaceChildren(...rows.map(([id, p]) => {
+    // Yarış ve sumoda tablo bu turun sırasıyla, ötekilerde toplam puanla dizilir
+    const tur = !podium && Array.isArray(r.order) && r.order.length > 1 ? r.order.map(o => o[2]) : null, sumo = r.type === 'sumo', ilk = tur && +r.order[0][1] || 0;
+    if (tur) rows.sort((a, b) => (tur.indexOf(a[0]) + 1 || 99) - (tur.indexOf(b[0]) + 1 || 99));
+    $('sonucAlt').hidden = !sub; $('puanlar').classList.toggle('uzun', rows.length > 5);
+    $('puanlar').replaceChildren(...rows.map(([id, p], i) => {
+      const y = tur ? tur.indexOf(id) : -1, s = y >= 0 ? +r.order[y][1] || 0 : 0;
+      const sure = y < 0 ? '' : sumo ? (y ? secs(s) : '') : !s ? 'DNF' : y ? '+' + (s - ilk).toLocaleString('tr', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : dakika(s);
       const li = el('li', null, id === session.meId ? 'ben' : '');
       const got = podium ? 0 : r.gained[id];
-      li.append(el('span', p.name + (p.bot ? ' · bot' : '')), el('small', got ? '+' + got : ''), el('b', p.score));
+      li.append(el('b', tur && y < 0 ? '–' : (i + 1) + '.', 'sira'), el('span', p.name + (p.bot ? ' · bot' : '')), el('em', sure), el('small', got ? '+' + got : ''), el('b', p.score));
       return li;
     }));
   }
   const info = id => { const p = who.get(id) || { name: '', veh: 0 }; return Object.assign({}, p, { name: p.name + (p.bot ? ' · bot' : '') }); };
   let last = performance.now();
-  let izleYon = 0, kolMenu = false, kareler = 0, kareAn = 0;
+  let izleYon = 0, kolMenu = false, kolBak = false, kareler = 0, kareAn = 0;
   const kareZamani = K.Ayarlar.kareSiniri(), ekran = K.Ayarlar.ekranOlcer();
   function loop(now) {
     requestAnimationFrame(loop);
@@ -619,6 +724,7 @@
           } else renderer.izle = 0;
           renderer.bakis = bakis.oku(dt, ben ? Math.hypot(ben.vx, ben.vy) : 0, input.enabled && input.kol);
           const menuTus = !!(K.kol() || {}).menu; if (menuTus && !kolMenu && !settingsOpen && !over) setMenu(!menuOpen); kolMenu = menuTus;
+          const kolListe = !!(input.kol && input.kol.liste); if (kolListe !== kolBak) { kolBak = kolListe; if (listeHal !== 'ac' && !menuOpen) listeGoster(kolListe ? 'bak' : ''); }
           if (settings.fps === 'on') { kareler++; if (now - kareAn > 500) { text('fps', Math.round(kareler * 1000 / (now - kareAn)) + ' kare/sn' + (session.isHost ? '' : ' · ' + Math.round(v.ping) + ' ms')); kareler = 0; kareAn = now; } }
           renderer.draw(v, session.meId, info, dt);
           if (renderer.devrildi) { ses.vur('gum', renderer.devrildi, 1.5); renderer.devrildi = 0; }
@@ -642,7 +748,7 @@
     probe.style.cssText = 'position:fixed;visibility:hidden;padding:' + cs.getPropertyValue('--ust') + ' ' + cs.getPropertyValue('--sag') + ' 0 0';
     document.body.append(probe);
     const p = getComputedStyle(probe);
-    renderer.safe = { t: parseFloat(p.paddingTop) || 0, r: parseFloat(p.paddingRight) || 0 };
+    renderer.safe = { t: parseFloat(p.paddingTop) || 0, r: parseFloat(p.paddingRight) || 0, l: parseFloat(p.paddingLeft) || 0 };
     probe.remove();
   }
   addEventListener('resize', layout);
@@ -686,6 +792,13 @@
   };
   $('onayEvet').onclick = leave;
   $('onayHayir').onclick = () => { if (screen === 'lobi') setMenu(false); else ask(false); };
+  $('listeAc').onclick = $('menuOyuncular').onclick = () => listeGoster('ac');
+  $('listeKapat').onclick = () => listeGoster('');
+  $('kilit').onclick = () => { if (session && session.isHost) { session.kilit = !session.kilit; toast(session.kilit ? 'Oda kilitli, yeni oyuncu giremez' : 'Oda herkese açık'); paintListePanel(); } };
+  $('affet').onclick = () => { if (session && session.isHost) { session.affet(); toast('Atılanlar yeniden girebilir'); paintListePanel(); } };
+  addEventListener('keydown', e => { if (e.code !== 'Tab' || !session || menuOpen || settingsOpen || listeHal === 'ac' || screen !== 'oyun' && screen !== 'sonuc') return; e.preventDefault(); listeGoster('bak'); });
+  addEventListener('keyup', e => { if (e.code === 'Tab' && listeHal === 'bak') listeGoster(''); });
+  addEventListener('blur', () => { if (listeHal === 'bak') listeGoster(''); });
   $('sonucMenu').onclick = () => setMenu(true);
   $('menuAc').onclick = () => setMenu(true);
   $('girisAyarlar').onclick = () => openSettings(false);
@@ -700,14 +813,16 @@
   $('ayarKapat').onclick = () => closeSettings(false);
   $('varsayilan').onclick = () => { settings = K.Ayarlar.write(store, K.Ayarlar.defaults); applySettings(); paintSettings(); };
   $('devam').onclick = () => { setMenu(false); bakis.kilitle(); };
+  $('yolaDon').onclick = () => { setMenu(false); input.don(); };
   $('lobiyeDon').onclick = () => { setMenu(false); if (session && session.isHost) session.game.toLobby(); };
-  addEventListener('keydown', e => { if (e.key === 'Escape' && settingsOpen) closeSettings(false); else if (e.key === 'Escape' && performance.now() - bakis.cikis > 400 && (screen === 'oyun' || screen === 'sonuc' || menuOpen)) setMenu(!menuOpen); });
+  addEventListener('keydown', e => { if (e.key === 'Escape' && settingsOpen) closeSettings(false); else if (e.key === 'Escape' && listeHal === 'ac') listeGoster(''); else if (e.key === 'Escape' && performance.now() - bakis.cikis > 400 && (screen === 'oyun' || screen === 'sonuc' || menuOpen)) setMenu(!menuOpen); });
 
   // Telefonda geri hareketi oyundan atmasın: menüyü açsın
   addEventListener('popstate', () => {
     if (settingsOpen) { closeSettings(true); return; }
     if (!session) return;
     history.pushState(null, '');
+    if (listeHal === 'ac') { listeGoster(''); return; }
     if (screen === 'oyun' || screen === 'sonuc') setMenu(!menuOpen);
     else if (screen === 'lobi') $('lobidenCik').onclick();
   });
