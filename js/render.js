@@ -300,7 +300,8 @@
         const tx = -ny, ty = nx, k = [[-1, z0, 0, v0], [1, z0, u1, v0], [1, z1, u1, v1], [-1, z0, 0, v0], [1, z1, u1, v1], [-1, z1, 0, v1]];
         for (const [s, z, u, v] of k) { o.p.push(x - tx * s * w / 2, z, y - ty * s * w / 2); o.n.push(nx, 0, ny); o.u.push(u, v); o.c.push(renk.r, renk.g, renk.b); }
       };
-      for (const b of map.rects) {
+      const dis = this.mahalle(map, kaldirim, cali);
+      for (const b of map.rects.concat(dis)) {
         const h = 110 + b.tall * b.tall * 780 + b.tall * 120, x = b.x + b.w / 2, y = b.y + b.h / 2, tur = h > 420 ? 2 : b.color % 2, kat = Math.max(1, Math.round((h - DUK) / KAT)), ton = HOUSE[b.color];
         for (const [nx, ny, w] of [[1, 0, b.h], [-1, 0, b.h], [0, 1, b.w], [0, -1, b.w]]) {
           const cx = x + nx * b.w / 2, cy = y + ny * b.h / 2, kay = (b.deco + b.color) % 4;
@@ -339,6 +340,29 @@
       this.many(this.box, esya, this.yuzey('siva', undefined, 0.2)); this.many(this.ince, depo); this.many(this.direk, lambalar, null, true); // binanın gölgesini cepheler düşürür
       this.boya(boyalar);
       this.cali = cali;
+    }
+
+    // Bariyerin ardındaki mahalle: yalnız görüntü, araba oraya geçemez. Aynı harita hep aynı görünür
+    mahalle(map, kaldirim, cali) {
+      const S = map.size, liste = [], agac = []; let t = map.seed >>> 0 || 1;
+      const r = () => { t = (Math.imul(t, 1664525) + 1013904223) >>> 0; return t / 4294967296; };
+      for (let yan = map.sahil ? 1 : 0; yan < 4; yan++) { // 0 batı, 1 doğu, 2 kuzey, 3 güney
+        const yer = (u, d) => yan === 0 ? [-d, u] : yan === 1 ? [S + d, u] : yan === 2 ? [u, -d] : [u, S + d], dik = yan < 2;
+        const bas = map.sahil && !dik ? 200 : -700, son = S + 700;
+        const [kx, ky] = yer((bas + son) / 2, 92); kaldirim.push({ x: kx, y: ky, sx: dik ? 150 : son - bas, sy: 2, sz: dik ? son - bas : 150, color: '#b3aea4' });
+        for (const [uzak, derin, az, cok] of [[172, 240, 0.12, 0.62], [620, 300, 0.45, 0.95]]) for (let u = bas; u < son - 200;) {
+          const w = 190 + r() * 170, [x, y] = yer(u + w / 2, uzak + derin / 2), bosluk = r() < 0.18;
+          if (!bosluk) liste.push({ x: x - (dik ? derin : w) / 2, y: y - (dik ? w : derin) / 2, w: dik ? derin : w, h: dik ? w : derin, tall: az + r() * (cok - az), color: r() * 6 | 0, deco: r() * 4 | 0 });
+          u += w + (r() < 0.3 ? 70 : 6);
+        }
+        for (let u = bas + 60; u < son; u += 390) {
+          const [x, y] = yer(u + r() * 90, 100), boy = 78 + r() * 26, en = 56 + r() * 14;
+          agac.push({ govde: { x, y, sx: 3.4, sy: boy * 0.62, sz: 3.4, color: '#6d5a49' }, tepe: { x, y, z: boy * 0.62, sx: en, sy: boy * 0.78, sz: en, a: r() * 6.28, color: ['#ffffff', '#e6ecd2', '#d2dfc4'][r() * 3 | 0] } });
+          const [cx, cy] = yer(u + 195, 34); cali.push({ x: cx, y: cy, z: 0, sx: 18, sy: 17, sz: 18, color: '#aebc98' });
+        }
+      }
+      this.disAgac = agac;
+      return liste;
     }
 
     // Pist: kıvrılan şerit, renkli bariyerler, ışıklı kenar, köprü ayakları, kemerler ve ufukta şehir
@@ -556,6 +580,7 @@
           this.movers.push({ m, o });
         }
       }
+      for (const o of this.disAgac || []) { trunks.push(o.govde); tops.push(o.tepe); } this.disAgac = null;
       this.many(this.ince, trunks, null, true);
       for (const t of tops) t.z -= t.sy / 2; // kart kümesinin merkezi gövdenin tepesinde
       const yesil = tops.concat(this.cali || []); this.cali = null;
