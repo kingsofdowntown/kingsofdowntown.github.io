@@ -90,17 +90,38 @@
   }
 
   const SESLER = [['off', 'Kapalı'], ['low', 'Kısık'], ['mid', 'Orta'], ['high', 'Yüksek']];
-  const settingGroups = [
-    ['steer', 'Direksiyon hassasiyeti', [['soft', 'Yumuşak'], ['normal', 'Normal'], ['fast', 'Hızlı']]],
-    ['side', 'Düğme yeri', [['left', 'Yön solda'], ['right', 'Yön sağda']]],
-    ['size', 'Düğme boyu', [['small', 'Küçük'], ['normal', 'Normal'], ['large', 'Büyük']]],
-    ['view', 'Görüntü', [['smooth', 'Akıcı'], ['balanced', 'Dengeli'], ['sharp', 'Keskin']]],
-    ['hz', 'Ekran hızı', [['60', '60 Hz'], ['90', '90 Hz'], ['120', '120 Hz']]],
-    ['genel', 'Genel ses', SESLER], ['motor', 'Motor sesi', SESLER], ['efekt', 'Lastik, siren, çarpma', SESLER]
-  ];
+  const UC = [['soft', 'Yavaş'], ['normal', 'Normal'], ['fast', 'Hızlı']], ACIK = [['off', 'Kapalı'], ['on', 'Açık']];
+  const settingGroups = {
+    Kontrol: [
+      ['steer', 'Direksiyon', [['soft', 'Yumuşak'], ['normal', 'Normal'], ['fast', 'Hızlı']]],
+      ['bakis', 'Kamera çevirme', UC],
+      ['side', 'Düğme yeri', [['left', 'Yön solda'], ['right', 'Yön sağda']]],
+      ['size', 'Düğme boyu', [['small', 'Küçük'], ['normal', 'Normal'], ['large', 'Büyük']]],
+      ['titre', 'Titreşim', ACIK]
+    ],
+    'Görüntü': [
+      ['view', 'Kalite', [['smooth', 'Akıcı'], ['balanced', 'Dengeli'], ['sharp', 'Keskin']]],
+      ['hz', 'Ekran hızı', [['60', '60 Hz'], ['90', '90 Hz'], ['120', '120 Hz']]],
+      ['kam', 'Kamera uzaklığı', [['near', 'Yakın'], ['normal', 'Normal'], ['far', 'Uzak']]],
+      ['fps', 'Kare sayacı', ACIK]
+    ],
+    Ses: [['genel', 'Genel ses', SESLER], ['motor', 'Motor', SESLER], ['efekt', 'Lastik, siren, çarpma', SESLER]]
+  };
+  let ayarSekme = 'Kontrol';
+  // Telefon ya da oyun kolu titrer
+  function titret(sure) {
+    if (settings.titre === 'off') return;
+    try {
+      const g = input.kol && input.kol.g.vibrationActuator, ms = [].concat(sure).reduce((a, b) => a + b, 0);
+      if (g && g.playEffect) g.playEffect('dual-rumble', { duration: ms, strongMagnitude: 0.7, weakMagnitude: 0.4 }).catch(() => {});
+      else if (navigator.vibrate) navigator.vibrate(sure);
+    } catch (e) { /* önemsiz */ }
+  }
   function applySettings() {
     input.configure(settings);
     ses.setDuzey(K.Ayarlar.duzey(settings));
+    bakis.hiz = K.Ayarlar.bakisHizi(settings); renderer.kamUzak = K.Ayarlar.kamera(settings);
+    $('fps').hidden = settings.fps !== 'on';
     $('hud').classList.toggle('yon-sag', settings.side === 'right');
     $('hud').dataset.size = settings.size;
     layout();
@@ -108,7 +129,12 @@
   let ekranHz = 0;
   function paintSettings() {
     const box = $('ayarListesi');
-    box.replaceChildren(...settingGroups.map(([key, title, options]) => {
+    $('ayarSekme').replaceChildren(...Object.keys(settingGroups).map(ad => {
+      const b = el('button', ad); b.type = 'button'; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(ad === ayarSekme));
+      b.onclick = () => { ayarSekme = ad; box.scrollTop = 0; paintSettings(); };
+      return b;
+    }));
+    box.replaceChildren(...settingGroups[ayarSekme].map(([key, title, options]) => {
       const group = el('div', null, 'ayarSatir'), label = el('span', key === 'hz' && ekranHz ? title + ' · ekranın ' + ekranHz + ' Hz' : title, 'etiket');
       const choices = el('div', null, 'ayarSecenek');
       choices.setAttribute('role', 'group'); choices.setAttribute('aria-label', title);
@@ -397,7 +423,7 @@
   // ---------- Oyun ekranı ----------
   const text = (id, v) => { const e = $(id); if (e.textContent !== v) e.textContent = v; };
   const clock = s => { s = Math.ceil(s); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
-  let goUntil = 0, wasPhase = '', wasCap = 0;
+  let goUntil = 0, wasPhase = '', wasCap = 0, sonDarbe = 0;
   const hintTimers = new Map(), hintSeen = new Set();
   let lastSumoHit = 0;
   function hideHint(key) {
@@ -418,6 +444,7 @@
     hintTimers.set(key, setTimeout(() => hideHint(key), 5000));
   }
   function startHints(mode) {
+    text('ipucuDon', input.kol ? 'Sol çubukla dön' : input.tus ? 'A ve D ile dön' : 'Buradan dön'); text('ipucuGaz', input.kol ? 'Sağ tetik gaz, sol tetik fren' : input.tus ? 'W gaz, S fren' : 'Basılı tut: gaz');
     showHint('Don');
     showHint('Gaz');
     if (mode === 'sumo') showHint('Sumo', 'sumo');
@@ -486,7 +513,8 @@
 
     $('yakala').hidden = !(chase && v.phase === 'oyun' && v.cap > 0.02);
     $('yakala').firstChild.style.transform = 'scaleX(' + v.cap + ')';
-    if (thief && v.cap > 0 && wasCap === 0 && navigator.vibrate) { try { navigator.vibrate(60); } catch (e) { /* önemsiz */ } }
+    if (thief && v.cap > 0 && wasCap === 0) titret(60);
+    const darbe = meCar ? meCar.hit : 0; if (darbe > 0.3 && sonDarbe <= 0.04) titret(45); sonDarbe = darbe;
     wasCap = v.cap;
 
     const drive = !!meCar && !meCar.out && !meCar.done && (v.phase === 'oyun' || v.phase === 'geri');
@@ -559,7 +587,7 @@
   }
   const info = id => { const p = who.get(id) || { name: '', veh: 0 }; return Object.assign({}, p, { name: p.name + (p.bot ? ' · bot' : '') }); };
   let last = performance.now();
-  let izleYon = 0;
+  let izleYon = 0, kolMenu = false, kareler = 0, kareAn = 0;
   const kareZamani = K.Ayarlar.kareSiniri(), ekran = K.Ayarlar.ekranOlcer();
   function loop(now) {
     requestAnimationFrame(loop);
@@ -589,9 +617,12 @@
             if (l.length && (i < 0 || yon && !izleYon)) renderer.izle = l[(Math.max(i, 0) + (i < 0 ? 0 : yon) + l.length) % l.length];
             izleYon = yon;
           } else renderer.izle = 0;
-          renderer.bakis = bakis.oku(dt, ben ? Math.hypot(ben.vx, ben.vy) : 0);
+          renderer.bakis = bakis.oku(dt, ben ? Math.hypot(ben.vx, ben.vy) : 0, input.enabled && input.kol);
+          const menuTus = !!(K.kol() || {}).menu; if (menuTus && !kolMenu && !settingsOpen && !over) setMenu(!menuOpen); kolMenu = menuTus;
+          if (settings.fps === 'on') { kareler++; if (now - kareAn > 500) { text('fps', Math.round(kareler * 1000 / (now - kareAn)) + ' kare/sn' + (session.isHost ? '' : ' · ' + Math.round(v.ping) + ' ms')); kareler = 0; kareAn = now; } }
           renderer.draw(v, session.meId, info, dt);
-          ses.update(v, session.meId, controls[1], renderer.gorus, controls[2]);
+          if (renderer.devrildi) { ses.vur('gum', renderer.devrildi, 1.5); renderer.devrildi = 0; }
+        ses.update(v, session.meId, controls[1], renderer.gorus, controls[2]);
           hud(v, now);
           if (over) results(v);
           return;

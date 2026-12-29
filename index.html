@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="tr">
 <head>
-<meta name="surum" content="361ae17f32" data-ad="29.12 23:04">
+<meta name="surum" content="fd69ac1d92" data-ad="29.12 23:14">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <!-- © 2026 KOD: Kings of Downtown. Tüm hakları saklıdır, izinsiz kullanılamaz (LISANS.txt). Üçüncü taraf parçalar: lisanslar.txt -->
@@ -13,26 +13,26 @@
 <meta property="og:description" content="Linke tıkla, indirmeden oyna: Turnuva, Sumo, Parkur, Hırsız Polis.">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="style.css?v=361ae17f32">
+<link rel="stylesheet" href="style.css?v=fd69ac1d92">
 <script defer src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js" integrity="sha384-nlUQ8ZqCbvStErob+biJNzSgltf6urV3VGqhfIfzhmg9RXmpeRm76ELw0pYnKlTR" crossorigin="anonymous"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js" integrity="sha384-8FWZA6BGMXhsfO+BLtrJK0We6gg5o1JyO8xQm6peWDEUs17ACA5ziE/NIAkl9z2k" crossorigin="anonymous"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js" integrity="sha384-RRHfJ6w1mTlKUBMYT/hvnRiOzEB/vyRV3DrQOseb6oYfvaZSfdd0byS4bHps0k2R" crossorigin="anonymous"></script>
-<script defer src="js/config.js?v=361ae17f32"></script>
-<script defer src="js/map.js?v=361ae17f32"></script>
-<script defer src="js/sim.js?v=361ae17f32"></script>
-<script defer src="js/bot.js?v=361ae17f32"></script>
-<script defer src="js/cars.js?v=361ae17f32"></script>
-<script defer src="js/net.js?v=361ae17f32"></script>
-<script defer src="js/doku.js?v=361ae17f32"></script>
-<script defer src="js/modeller.js?v=361ae17f32"></script>
-<script defer src="js/efekt.js?v=361ae17f32"></script>
-<script defer src="js/render.js?v=361ae17f32"></script>
-<script defer src="js/ayarlar.js?v=361ae17f32"></script>
-<script defer src="js/input.js?v=361ae17f32"></script>
-<script defer src="js/ses.js?v=361ae17f32"></script>
-<script defer src="js/sohbet.js?v=361ae17f32"></script>
-<script defer src="js/surum.js?v=361ae17f32"></script>
-<script defer src="js/main.js?v=361ae17f32"></script>
+<script defer src="js/config.js?v=fd69ac1d92"></script>
+<script defer src="js/map.js?v=fd69ac1d92"></script>
+<script defer src="js/sim.js?v=fd69ac1d92"></script>
+<script defer src="js/bot.js?v=fd69ac1d92"></script>
+<script defer src="js/cars.js?v=fd69ac1d92"></script>
+<script defer src="js/net.js?v=fd69ac1d92"></script>
+<script defer src="js/doku.js?v=fd69ac1d92"></script>
+<script defer src="js/modeller.js?v=fd69ac1d92"></script>
+<script defer src="js/efekt.js?v=fd69ac1d92"></script>
+<script defer src="js/render.js?v=fd69ac1d92"></script>
+<script defer src="js/ayarlar.js?v=fd69ac1d92"></script>
+<script defer src="js/input.js?v=fd69ac1d92"></script>
+<script defer src="js/ses.js?v=fd69ac1d92"></script>
+<script defer src="js/sohbet.js?v=fd69ac1d92"></script>
+<script defer src="js/surum.js?v=fd69ac1d92"></script>
+<script defer src="js/main.js?v=fd69ac1d92"></script>
 </head>
 <body>
 <canvas id="saha"></canvas>
@@ -47,6 +47,7 @@
     </div>
   </div>
   <div id="sure" role="timer"></div>
+  <div id="fps" hidden></div>
   <div id="yakala" hidden><span></span><b>YAKALANIYOR</b></div>
   <div id="mesaj" aria-live="polite"></div>
   <div id="kopuk" hidden>Bağlantı bekleniyor…</div>
@@ -116,6 +117,7 @@
   </section>
 
   <section id="lobi" class="ekran genis" hidden>
+    <header class="lobiBas"><b class="logo"></b><span>Lobi</span></header>
     <div class="kart davetKart">
       <div class="kodSatir">
         <div><span class="etiket">Oda kodu</span><div id="kodGoster"></div></div>
@@ -123,6 +125,8 @@
       </div>
       <button type="button" id="paylas" class="ana">Linki paylaş</button>
       <p id="linkNot"></p>
+      <span class="etiket">Araban</span>
+      <div id="lobiAraba" class="arabalar" role="group" aria-label="Araba modeli"></div>
       <p id="sinyal" hidden>Yeni oyuncu girişi geçici olarak kapalı, yeniden bağlanılıyor…</p>
     </div>
     <div class="kart">
@@ -130,8 +134,6 @@
       <ul id="oyuncular"></ul>
       <div id="sinirAyar" class="sayac" hidden><span class="etiket">Oyuncu sınırı</span><button type="button" id="sinirAz" aria-label="Sınırı azalt">−</button><b id="sinirSayi">12</b><button type="button" id="sinirCok" aria-label="Sınırı artır">+</button></div>
       <div id="botAyar" class="sayac" hidden><span class="etiket">Bot sürücü</span><button type="button" id="botAz" aria-label="Bot azalt">−</button><b id="botSayi">0</b><button type="button" id="botCok" aria-label="Bot artır">+</button></div>
-      <span class="etiket">Araban</span>
-      <div id="lobiAraba" class="arabalar" role="group" aria-label="Araba modeli"></div>
     </div>
     <div class="kart">
       <span class="etiket">Oyun listesi</span>
@@ -141,9 +143,11 @@
       <p id="modBilgi"></p>
       <ol id="turlar" hidden></ol>
       <div id="listeEkle" hidden><select id="turSec" aria-label="Eklenecek tur"></select><button type="button" id="turEkle">Ekle</button></div>
-      <button type="button" id="basla" class="ana"></button>
-      <p id="hostBekle" hidden>Oyunu odayı kuran başlatacak.</p>
+    </div>
+    <div class="lobiAlt">
       <button type="button" id="lobidenCik" class="sade">Odadan çık</button>
+      <p id="hostBekle" hidden>Oyunu odayı kuran başlatacak.</p>
+      <button type="button" id="basla" class="ana"></button>
     </div>
   </section>
 
@@ -170,16 +174,16 @@
       <button type="button" id="menuPaylas">Linki paylaş</button>
       <button type="button" id="lobiyeDon">Oyunu bitir, lobiye dön</button>
       <button type="button" id="oyundanCik" class="sade">Odadan çık</button>
-  <p class="tuslar">Sa&#287;/sol ile d&#246;n. Yukar&#305; ok veya W gaz, a&#351;a&#287;&#305; ok veya S fren, bo&#351;luk el freni, M mikrofon. Fareyi oynat&#305;nca kamera d&#246;ner.</p>
+      <p class="tuslar">Klavye: A ve D dön, W gaz, S fren, boşluk el freni, M mikrofon. Fareyle bak.<br>Oyun kolu: sol çubuk dön, sağ tetik gaz, sol tetik fren, A el freni, sağ çubukla bak.</p>
     </div>
   </section>
 </main>
 <section id="ayarEkrani" class="ekran" hidden aria-label="Ayarlar">
   <div class="kart ayarKart">
     <h2>Ayarlar</h2>
+    <div id="ayarSekme" role="tablist" aria-label="Ayar bölümleri"></div>
     <div id="ayarListesi"></div>
-    <button type="button" id="varsayilan" class="sade">Varsayılana dön</button>
-    <button type="button" id="ayarKapat" class="ana">Kapat</button>
+    <div class="ayarAlt"><button type="button" id="varsayilan" class="sade">Varsayılana dön</button><button type="button" id="ayarKapat" class="ana">Kapat</button></div>
   </div>
 </section>
 <div id="bildirim" role="status"></div>

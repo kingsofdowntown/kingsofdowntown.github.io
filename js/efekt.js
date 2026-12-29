@@ -4,7 +4,6 @@
 (function (K) {
   'use strict';
   const T = window.THREE, C = K.CFG;
-  const DUMAN = new URL('../resim/duman.png', document.currentScript.src).href;
   const SMOKE = 160, BITS = 200, TRAILS = 200, FAR = 1700;
   const BEYAZ = [0.78, 0.77, 0.76], TOZ = [0.36, 0.28, 0.17];
   const rnd = (a, b) => a + Math.random() * (b - a);
@@ -28,6 +27,20 @@
     return m;
   }
 
+  // Duman bulutu: üst üste binen yumuşak lekeler, kenara doğru tamamen kaybolur
+  function dumanDoku() {
+    const N = 128, c = document.createElement('canvas'), g = c.getContext('2d'); c.width = c.height = N;
+    let t = 7; const r = () => (t = t * 16807 % 2147483647) / 2147483647;
+    for (let i = 0; i < 70; i++) {
+      const a = r() * 6.283, d = Math.sqrt(r()) * 38, x = N / 2 + Math.cos(a) * d, y = N / 2 + Math.sin(a) * d, b = 7 + r() * 17, f = g.createRadialGradient(x, y, 0, x, y, b);
+      f.addColorStop(0, 'rgba(255,255,255,' + (0.1 + r() * 0.22) + ')'); f.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = f; g.fillRect(0, 0, N, N);
+    }
+    g.globalCompositeOperation = 'destination-in'; const m = g.createRadialGradient(64, 64, 6, 64, 64, 62); m.addColorStop(0, 'rgba(0,0,0,1)'); m.addColorStop(0.45, 'rgba(0,0,0,.6)'); m.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = m; g.fillRect(0, 0, N, N);
+    const k = g.getImageData(0, 0, N, N).data; for (let i = 0; i < k.length; i += 4) k[i] = k[i + 1] = k[i + 2] = 255; // kenarda koyu halka kalmasın
+    const doku = new T.DataTexture(new Uint8Array(k), N, N); doku.magFilter = T.LinearFilter; doku.minFilter = T.LinearMipmapLinearFilter; doku.generateMipmaps = true; doku.needsUpdate = true;
+    return doku;
+  }
+
   function put(m, i, p, r, g, b, a) {
     const { position, color } = m.geometry.attributes;
     position.array.set(p, i * 12);
@@ -49,9 +62,8 @@
       this.calm = !!(q && q.matches);
       this.trailMesh = quads(TRAILS);
       this.bitMesh = quads(BITS);
-      this.smokeMesh = null;   // doku gelmezse duman çizilmez, oyun sürer
-      scene.add(this.trailMesh, this.bitMesh);
-      new T.TextureLoader().load(DUMAN, map => { this.smokeMesh = quads(SMOKE, { map }); scene.add(this.smokeMesh); }, undefined, () => {});
+      this.smokeMesh = quads(SMOKE, { map: dumanDoku() });
+      scene.add(this.trailMesh, this.bitMesh, this.smokeMesh);
       this.clear();
     }
 
@@ -65,7 +77,7 @@
 
     puff(x, y, c, power, toz) {
       if (this.smoke.length >= SMOKE) this.smoke.shift();
-      this.smoke.push({ x: x + rnd(-3, 3), y: y + rnd(-3, 3), z: 3 + yer(c, x, y), vx: c.vx * 0.18 + rnd(-14, 14), vy: c.vy * 0.18 + rnd(-14, 14), age: 0, life: rnd(0.45, 0.8), c: toz || BEYAZ, a: 0.36 * power, turn: rnd(0, 6.3) });
+      this.smoke.push({ x: x + rnd(-3, 3), y: y + rnd(-3, 3), z: 3 + yer(c, x, y), vx: c.vx * 0.18 + rnd(-14, 14), vy: c.vy * 0.18 + rnd(-14, 14), age: 0, life: rnd(0.7, 1.3), boy: rnd(0.8, 1.35), c: toz || BEYAZ, a: 0.62 * power, turn: rnd(0, 6.3) });
     }
 
     burst(kind, x, y, z, n, vx, vy, h) {
@@ -185,9 +197,9 @@
       flush(this.bitMesh, this.bits.length);
       if (!this.smokeMesh) return;
       this.smoke.forEach((p, i) => {
-        const f = p.age / p.life, s = 5 + 15 * Math.sqrt(f);
+        const f = p.age / p.life, s = (5 + 21 * Math.sqrt(f)) * p.boy;
         p.x += p.vx * dt; p.y += p.vy * dt; p.z += 16 * dt;
-        put(this.smokeMesh, i, face(p.x, p.z + s * 0.5, p.y, s, s, p.turn + p.age), ...p.c, p.a * (1 - f));
+        put(this.smokeMesh, i, face(p.x, p.z + s * 0.5, p.y, s, s, p.turn + p.age * 0.5), ...p.c, p.a * (1 - f) * Math.min(1, p.age * 9));
       });
       flush(this.smokeMesh, this.smoke.length);
     }

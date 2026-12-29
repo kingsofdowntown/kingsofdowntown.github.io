@@ -1,10 +1,22 @@
 // © 2026 KOD: Kings of Downtown. Tüm hakları saklıdır, izinsiz kullanılamaz (LISANS.txt). Üçüncü taraf parçalar: lisanslar.txt
-// Dokunmatik düğmeler ve klavye. Gaz ile fren ya basılıdır ya değil, ara güç yok.
+// Dokunmatik düğmeler, klavye ve oyun kolu. Gaz ile fren ya basılıdır ya değil, ara güç yok.
 (function (K) {
   'use strict';
   const C = K.CFG;
   const MAP = { ArrowDown: 'fren', KeyS: 'fren', ArrowLeft: 'sol', KeyA: 'sol', ArrowRight: 'sag', KeyD: 'sag', ArrowUp: 'gaz', KeyW: 'gaz', Space: 'el' };
   const capture = (el, id) => { try { el.setPointerCapture(id); } catch (e) { /* Dokunma desteği sınırlı olabilir. */ } };
+  // Takılı oyun kolu (standart dizilim). Çubuğun ortasındaki küçük oynama yok sayılır
+  const olu = v => { const a = Math.abs(v || 0); return a < 0.16 ? 0 : Math.sign(v) * (a - 0.16) / 0.84; };
+  K.kol = function () {
+    let l; try { l = navigator.getGamepads ? navigator.getGamepads() : []; } catch (e) { return null; }
+    for (const g of l) {
+      if (!g || !g.connected || g.mapping !== 'standard') continue;
+      const b = i => !!g.buttons[i] && (g.buttons[i].pressed || g.buttons[i].value > 0.3);
+      return { yon: K.clamp(olu(g.axes[0]) + (b(15) ? 1 : 0) - (b(14) ? 1 : 0), -1, 1), gaz: b(7), fren: b(6), el: b(0) || b(5), menu: b(9), x: olu(g.axes[2]), y: olu(g.axes[3]), g };
+    }
+    return null;
+  };
+
   K.Input = class {
     constructor(yon, fren, gas, el) {
       this.keys = new Set(); this.touch = new Map(); this.pedals = new Map(); this.settings = K.Ayarlar.defaults;
@@ -29,11 +41,15 @@
         const up = e => { if (this.pedals.delete(e.pointerId)) this.paint(); };
         for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(n, up);
       }
-      window.addEventListener('keydown', e => { if (!this.enabled || !MAP[e.code] || e.target.tagName === 'INPUT') return; this.keys.add(MAP[e.code]); e.preventDefault(); });
+      window.addEventListener('keydown', e => { if (!this.enabled || !MAP[e.code] || e.target.tagName === 'INPUT') return; this.keys.add(MAP[e.code]); this.tuslu(true); e.preventDefault(); });
+      window.addEventListener('pointerdown', e => { if (e.pointerType === 'touch') this.tuslu(false); }, true);
+      this.tuslu(matchMedia('(hover: hover) and (pointer: fine)').matches);
       window.addEventListener('keyup', e => { if (MAP[e.code] && this.keys.delete(MAP[e.code])) e.preventDefault(); });
       window.addEventListener('blur', () => this.clear());
       document.addEventListener('visibilitychange', () => { if (document.hidden) this.clear(); });
     }
+    // Dokunmadan oynanıyorsa ekran düğmeleri gizlenir
+    tuslu(v) { if (this.tus === v) return; this.tus = v; this.yon.parentNode.classList.toggle('tuslu', v); }
     dir() { const t = [...this.touch.values()]; return t.length ? t[t.length - 1] : (this.keys.has('sag') ? 1 : 0) - (this.keys.has('sol') ? 1 : 0); }
     paint() {
       const d = this.touch.size ? this.dir() : 0;
@@ -47,18 +63,19 @@
     read() {
       const t = performance.now(), dt = Math.min((t - this.at) / 1000, 0.1); this.at = t;
       if (!this.enabled) return K.NEUTRAL;
-      const want = this.dir(), step = C.STEER_RATE * K.Ayarlar.steerRate(this.settings) * (want ? 1 : 2) * dt;
+      const kol = this.kol = K.kol(); if (kol && (kol.yon || kol.gaz || kol.fren)) this.tuslu(true);
+      const want = this.dir() || (kol ? kol.yon : 0), step = C.STEER_RATE * K.Ayarlar.steerRate(this.settings) * (want ? 1 : 2) * dt;
       this.steer = K.clamp(want, this.steer - step, this.steer + step);
       const down = key => this.keys.has(key) || [...this.pedals.values()].includes(key);
-      return [Math.round(this.steer * 100) / 100, down('fren') ? -1 : down('gaz') ? 1 : 0, down('el') ? 1 : 0];
+      return [Math.round(this.steer * 100) / 100, down('fren') || kol && kol.fren ? -1 : down('gaz') || kol && kol.gaz ? 1 : 0, down('el') || kol && kol.el ? 1 : 0];
     }
   };
 
   // Kamera: fare tıklamadan, parmak ekranın boş yerinde çevirir. Bırakınca araba giderken arkasına döner
   K.Bakis = class {
     constructor(hud, birakti) {
-      this.x = this.y = 0; this.son = -1e9; this.acik = false; this.parmak = null; this.istek = false; this.cikis = -1e9;
-      const oynat = (dx, dy, k) => { this.x = K.angDiff(this.x + K.clamp(dx, -200, 200) * k, 0); this.y = K.clamp(this.y + K.clamp(dy, -200, 200) * k * 0.7, -0.32, 0.85); this.son = performance.now(); };
+      this.x = this.y = 0; this.son = -1e9; this.acik = false; this.parmak = null; this.istek = false; this.cikis = -1e9; this.hiz = 1;
+      const oynat = this.oynat = (dx, dy, k) => { k *= this.hiz; this.x = K.angDiff(this.x + K.clamp(dx, -200, 200) * k, 0); this.y = K.clamp(this.y + K.clamp(dy, -200, 200) * k * 0.7, -0.32, 0.85); this.son = performance.now(); };
       hud.addEventListener('pointerdown', e => {
         if (!this.acik || e.target !== hud) return;
         if (e.pointerType === 'mouse') this.kilitle();
@@ -89,7 +106,8 @@
       this.acik = v; this.parmak = null; this.x = this.y = 0;
       if (v) { if (this.istek) this.kilitle(); } else if (document.pointerLockElement) document.exitPointerLock();
     }
-    oku(dt, hiz) {
+    oku(dt, hiz, kol) {
+      if (kol && (kol.x || kol.y)) this.oynat(kol.x * 700 * dt, kol.y * 700 * dt, 0.0045);
       if (!this.parmak && hiz > 40 && performance.now() - this.son > 1300) { const k = Math.exp(-3 * dt); this.x *= k; this.y *= k; }
       return this;
     }
