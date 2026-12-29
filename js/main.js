@@ -1,3 +1,4 @@
+// © 2026 KOD: Kings of Downtown. Tüm hakları saklıdır, izinsiz kullanılamaz (LISANS.txt). Üçüncü taraf parçalar: lisanslar.txt
 // Ekranlar ve oyun döngüsü. Oyunculardan gelen metinler her zaman textContent ile yazılır.
 (function (K) {
   'use strict';

@@ -1,3 +1,4 @@
+// © 2026 KOD: Kings of Downtown. Tüm hakları saklıdır, izinsiz kullanılamaz (LISANS.txt). Üçüncü taraf parçalar: lisanslar.txt
 // 3D görünüm (Three.js). Sadece çizer; oyunun durumunu değiştirmez.
 // Oyundaki x -> 3D X, oyundaki y -> 3D Z, yükseklik -> 3D Y.
 // Araba modelleri modeller.js içinde.

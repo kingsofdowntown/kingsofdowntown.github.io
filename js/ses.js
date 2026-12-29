@@ -1,3 +1,4 @@
+// © 2026 KOD: Kings of Downtown. Tüm hakları saklıdır, izinsiz kullanılamaz (LISANS.txt). Üçüncü taraf parçalar: lisanslar.txt
 // Web Audio sürüş sesleri. Motor, yol, rüzgâr ve darbe sesleri burada üretilir; hatalar oyunu etkilemez.
 (function (K) {
   'use strict';

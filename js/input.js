@@ -1,3 +1,4 @@
+// © 2026 KOD: Kings of Downtown. Tüm hakları saklıdır, izinsiz kullanılamaz (LISANS.txt). Üçüncü taraf parçalar: lisanslar.txt
 // Dokunmatik düğmeler ve klavye. Gaz ile fren ya basılıdır ya değil, ara güç yok.
 (function (K) {
   'use strict';

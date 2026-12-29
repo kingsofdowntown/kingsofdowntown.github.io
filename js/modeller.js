@@ -1,3 +1,4 @@
+// © 2026 KOD: Kings of Downtown. Tüm hakları saklıdır, izinsiz kullanılamaz (LISANS.txt). Üçüncü taraf parçalar: lisanslar.txt
 // Araba modelleri. Hepsi kodla üretilir ve özgündür: ölçüler gerçek araba sınıflarından,
 // biçim hiçbir markanın modelinden değil. Burun +X yönünde, zemin y = 0.
 // Gövde, boy boyunca dizilen kesitlerden oluşan kıvrımlı tek yüzeydir.

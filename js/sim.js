@@ -1,3 +1,4 @@
+// © 2026 KOD: Kings of Downtown. Tüm hakları saklıdır, izinsiz kullanılamaz (LISANS.txt). Üçüncü taraf parçalar: lisanslar.txt
 // Fizik ve oyun kuralları. Ekran ve ağdan habersizdir; asıl oyun host telefonda işler.
 // Oyuncularda sadece stepCar çalışır: kendi arabalarını beklemeden önceden tahmin ederler.
 (function (K) {

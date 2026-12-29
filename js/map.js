@@ -1,3 +1,4 @@
+// © 2026 KOD: Kings of Downtown. Tüm hakları saklıdır, izinsiz kullanılamaz (LISANS.txt). Üçüncü taraf parçalar: lisanslar.txt
 // Haritalar. Aynı mod + tohum (seed) her telefonda aynı haritayı üretir,
 // bu yüzden ağdan harita değil sadece tek bir sayı gönderilir.
 (function (K) {

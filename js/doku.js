@@ -1,3 +1,4 @@
+// © 2026 KOD: Kings of Downtown. Tüm hakları saklıdır, izinsiz kullanılamaz (LISANS.txt). Üçüncü taraf parçalar: lisanslar.txt
 // Kaplamalar: fotoğraf dokuları (Poly Haven, CC0), kodla çizilen pencere, yaprak ve dalga dokuları.
 // Fotoğraf yüklenmezse yüzey düz renkle çizilir, oyun sürer.
 (function (K) {

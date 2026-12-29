@@ -1,3 +1,4 @@
+// © 2026 KOD: Kings of Downtown. Tüm hakları saklıdır, izinsiz kullanılamaz (LISANS.txt). Üçüncü taraf parçalar: lisanslar.txt
 // Sesli sohbet. Mikrofonu açan, odadaki herkesi tek yönlü arar; dinleyen kendi sesini göndermeden cevaplar.
 // Ses telefonlar arasında doğrudan gider. Kimin aranacağını hostun gönderdiği liste belirler.
 (function (K) {

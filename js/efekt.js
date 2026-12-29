@@ -1,3 +1,4 @@
+// © 2026 KOD: Kings of Downtown. Tüm hakları saklıdır, izinsiz kullanılamaz (LISANS.txt). Üçüncü taraf parçalar: lisanslar.txt
 // Sürüş efektleri: lastik dumanı, lastik izi, kıvılcım, su sıçraması, konfeti, kamera sarsıntısı.
 // Sadece çizim; arabaların durumunu okur, değiştirmez. Toplam 3 çizim çağrısı.
 (function (K) {

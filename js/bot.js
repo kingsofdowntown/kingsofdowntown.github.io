@@ -1,3 +1,4 @@
+// © 2026 KOD: Kings of Downtown. Tüm hakları saklıdır, izinsiz kullanılamaz (LISANS.txt). Üçüncü taraf parçalar: lisanslar.txt
 // Bot sürücüler. Sadece hostta çalışır ve yalnızca direksiyon ile gaz üretir;
 // fizik, hız ve araç özellikleri oyuncularla aynıdır.
 (function (K) {

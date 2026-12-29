@@ -1,3 +1,4 @@
+// © 2026 KOD: Kings of Downtown. Tüm hakları saklıdır, izinsiz kullanılamaz (LISANS.txt). Üçüncü taraf parçalar: lisanslar.txt
 // Araba modelleri. Hepsi bu oyun için kodla çizilmiş özgün modellerdir;
 // gerçek ya da başka oyundaki bir markanın adı, logosu, dosyası kullanılmaz.
 // Araba +x yönüne bakar, merkez (0,0).

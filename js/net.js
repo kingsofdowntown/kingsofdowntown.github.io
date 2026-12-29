@@ -1,3 +1,4 @@
+// © 2026 KOD: Kings of Downtown. Tüm hakları saklıdır, izinsiz kullanılamaz (LISANS.txt). Üçüncü taraf parçalar: lisanslar.txt
 // Bağlantı katmanı. Host telefon oyunu işletir, diğerleri ona WebRTC ile doğrudan bağlanır.
 // PeerJS sunucusu sadece iki telefonu tanıştırır.
 //

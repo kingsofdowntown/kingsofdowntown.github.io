@@ -1,0 +1,26 @@
+KOD: Kings of Downtown
+© 2026 KOD: Kings of Downtown (github.com/kingsofdowntown). Tüm hakları saklıdır.
+
+Bu oyunun bize ait kodu, tasarımı, haritaları, araba modelleri, adı ve metinleri
+5846 sayılı Fikir ve Sanat Eserleri Kanunu ve uluslararası telif anlaşmaları
+kapsamındadır. Kodun internette görülebilir olması kullanım izni vermez.
+
+Serbest olan:
+  Oyunu resmi adresinden açıp ücretsiz oynamak, linkini ve oyun görüntülerini paylaşmak.
+
+Yazılı izin olmadan yasak olan:
+  Kodu ya da bir bölümünü kopyalamak, başka projede kullanmak, değiştirip yayınlamak,
+  oyunu başka bir adreste yayınlamak, satmak ya da oyunun adını kullanmak.
+
+İstisnalar: Kanunun ve yayınlandığı hizmetin koşullarının tanıdığı haklar saklıdır.
+Üçüncü taraf parçalar bu yasağın dışındadır, kendi lisanslarına tabidir (lisanslar.txt).
+
+Oyun olduğu gibi sunulur; kesintisiz ya da hatasız çalışacağı garanti edilmez.
+
+İzin için: github.com/kingsofdowntown
+
+---
+English summary: All rights reserved. You may play the game at its official address and
+share its link and footage. You may not copy, modify, republish, sell or reuse our code,
+designs or name without prior written permission. Third-party components listed in
+lisanslar.txt remain under their own licenses.
