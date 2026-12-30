@@ -54,15 +54,17 @@
 
     // Yüzeyin dünyadaki yerine göre döşenen malzeme. Rengi parçanın kendi rengi verir, ayrıntıyı fotoğraf
     yuzey(ad, opt, sat) {
-      const m = new T.MeshLambertMaterial(opt), ort = new T.Color(FOTO[ad][0]), pencere = !!(opt && opt.map);
+      const m = new T.MeshLambertMaterial(opt), ort = new T.Color(FOTO[ad][0]), pencere = !!(opt && opt.map), yol = ad === 'asfalt';
       m.onBeforeCompile = s => {
         s.uniforms.uFoto = this.foto[ad]; s.uniforms.uOrt = { value: ort }; s.uniforms.uBoy = { value: 1 / FOTO[ad][1] }; s.uniforms.uSat = { value: sat === undefined ? 0.5 : sat }; if (pencere) s.uniforms.uGok = this.gokU;
         s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vYer; varying vec3 vYon;')
           .replace('#include <begin_vertex>', '#include <begin_vertex>\nvec4 yer = vec4(transformed, 1.0); vec3 yn = normal;\n#ifdef USE_INSTANCING\nyer = instanceMatrix * yer; yn = mat3(instanceMatrix) * yn;\n#endif\nvYer = (modelMatrix * yer).xyz; vYon = mat3(modelMatrix) * yn;');
         const foto = 'vec3 yn = abs(normalize(vYon)); vec2 yuv = yn.y > 0.6 ? vYer.xz : yn.x > yn.z ? vYer.zy : vYer.xy;\nvec3 ft = texture2D(uFoto, yuv * uBoy).rgb;\n' +
           // Aynı fotoğrafın büyük boyu üst üste binince karo tekrarı belli olmaz
-          'ft *= mix(0.8, 1.2, clamp(dot(texture2D(uFoto, yuv * uBoy * 0.13).rgb, vec3(0.333)) / dot(uOrt, vec3(0.333)) * 0.5, 0.0, 1.0));\n' +
-          'float fl = dot(ft, vec3(0.3, 0.6, 0.1)) / dot(uOrt, vec3(0.3, 0.6, 0.1)); ft = clamp(mix(vec3(fl), ft / uOrt, uSat), 0.0, 2.2);\n';
+          'float iri = clamp(dot(texture2D(uFoto, yuv * uBoy * 0.13).rgb, vec3(0.333)) / dot(uOrt, vec3(0.333)) * 0.5, 0.0, 1.0); ft *= mix(0.8, 1.2, iri);\n' +
+          'float fl = dot(ft, vec3(0.3, 0.6, 0.1)) / dot(uOrt, vec3(0.3, 0.6, 0.1)); ft = clamp(mix(vec3(fl), ft / uOrt, uSat), 0.0, 2.2);\n' +
+          // Yolda çatlak yalnız seyrek yamalarda kalır; açık renkli boya asfaltın beneğini almaz
+          (yol ? 'float yama = smoothstep(0.47, 0.4, texture2D(uFoto, yuv * uBoy * 0.031 + 0.37).g / uOrt.g * 0.5); ft = mix(ft, vec3(0.92), smoothstep(0.8, 0.5, fl) * (1.0 - 0.75 * yama)); ft = mix(vec3(1.0), ft, 0.72 - 0.42 * smoothstep(0.22, 0.6, dot(diffuseColor.rgb, vec3(0.333))));\n' : '');
         s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vYer; varying vec3 vYon; uniform sampler2D uFoto; uniform vec3 uOrt; uniform float uBoy; uniform float uSat;' + (pencere ? ' uniform sampler2D uGok;' : ''))
           .replace('#include <map_fragment>', pencere ? 'vec4 pen = texture2D(map, vUv);' : '')
           .replace('#include <color_fragment>', '#include <color_fragment>\n' + foto + 'diffuseColor.rgb *= ft;' + (pencere ? '\ndiffuseColor.rgb *= mix(0.68, 1.0, smoothstep(0.0, 70.0, vYer.y));\ndiffuseColor.rgb = mix(diffuseColor.rgb, pen.rgb, max(pen.a, smoothstep(0.42, 0.58, pen.a)));' : ''));
@@ -74,7 +76,7 @@
           '#if __VERSION__ >= 300\nvec3 gr = textureLod(uGok, gu, 2.0).rgb;\n#else\nvec3 gr = texture2D(uGok, gu).rgb;\n#endif\n' +
           'outgoingLight = mix(outgoingLight, gr * 0.92, camlik * (0.2 + 0.62 * kir * kir));\n#include <output_fragment>');
       };
-      m.customProgramCacheKey = () => 'yuzey' + pencere;
+      m.customProgramCacheKey = () => 'yuzey' + pencere + yol;
       return m;
     }
 
@@ -105,13 +107,17 @@
       tepe(0.86, 74, 1); tepe(0.76, 46, 4);
       for (const [u, say, en, boy] of [[0.62, 420, 17, 0.75], [0.42, 380, 20, 0.95], [0.2, 340, 25, 1.1]]) for (let i = 0; i < say; i++) {
         const x = r() * W, merkez = Math.exp(-(((x / W - 0.5) / 0.13) ** 2)) + 0.45 * Math.exp(-(((x / W - 0.12) / 0.06) ** 2)) + 0.12;
-        const w = en * (0.5 + r()), h = Math.min(H - 22, (16 + r() * 34 + r() * r() * 210 * merkez) * boy + 6), kul = r(), y = H - 6 - h, k = [[104, 112, 124], [132, 124, 112], [90, 98, 112], [140, 130, 122]][r() * 4 | 0];
+        const w = en * (0.5 + r()), h = Math.min(H - 22, (16 + r() * 34 + r() * r() * 210 * merkez) * boy + 6), kul = r(), y = H - 6 - h, k = [[104, 112, 124], [142, 130, 114], [84, 96, 114], [150, 122, 104], [118, 128, 134], [166, 158, 146]][r() * 6 | 0], cam = r() < 0.4;
         const f = g.createLinearGradient(0, y, 0, H); f.addColorStop(0, renk(k, u)); f.addColorStop(1, renk(k, Math.min(0.9, u + 0.26))); g.fillStyle = f;
         g.fillRect(x, y, w, h + 6); if (kul < 0.3 && h > 60) { g.fillRect(x + w * 0.2, y - 9, w * 0.6, 10); g.fillRect(x + w * 0.47, y - 26, 1.6, 18); }
-        g.fillStyle = renk([228, 226, 214], u + 0.1); g.fillRect(x, y, Math.max(1.5, w * 0.24), h);                    // güneş alan yan
-        g.fillStyle = renk([58, 68, 82], u + 0.12); for (let b = y + 5; b < H - 16; b += 5) g.fillRect(x + w * 0.3, b, w * 0.6, 1.7);
+        if (kul > 0.55 && h > 48) { const b = h * 0.16; g.clearRect(x - 0.5, y - 1, w * 0.26, b); g.clearRect(x + w * 0.74, y - 1, w * 0.27, b); }                    // kademeli tepe
+          g.fillStyle = renk([214, 208, 192], u + 0.16); g.fillRect(x, y + (kul > 0.55 && h > 48 ? h * 0.16 : 0), Math.max(1.2, w * 0.16), h);                    // güneş alan yan
+        g.fillStyle = renk([58, 68, 82], u + 0.14); for (let b = y + h * 0.18 + 3; b < H - 16; b += 5) if (cam) g.fillRect(x + w * 0.24, b, w * 0.68, 2.4); else for (let e = w * 0.24; e < w * 0.88; e += 3.6) g.fillRect(x + e, b, 1.8, 2.2);
       }
       g.globalCompositeOperation = 'source-atop'; const p = g.createLinearGradient(0, H - 44, 0, H); p.addColorStop(0, 'rgba(179,182,190,0)'); p.addColorStop(1, 'rgba(179,182,190,.7)'); g.fillStyle = p; g.fillRect(0, H - 44, W, 44);
+      // Kıyı: ağaçlı sırt ve rıhtım, binalar suyun içinden çıkmasın
+      g.globalCompositeOperation = 'source-over'; for (let x = 0; x < W; x += 5) { g.fillStyle = renk([74, 88, 70], 0.34 + r() * 0.16); g.beginPath(); g.arc(x, H - 5, 4 + r() * r() * 7, 0, 6.283); g.fill(); }
+      g.fillStyle = renk([120, 114, 104], 0.3); g.fillRect(0, H - 7, W, 7); g.fillStyle = renk([60, 62, 62], 0.3); g.fillRect(0, H - 2.5, W, 2.5);
       const t = this.doldur(c, PUS); t.wrapS = T.RepeatWrapping; return t;
     }
 
@@ -185,6 +191,13 @@
       g.shadowBlur = 9; g.shadowColor = '#000'; g.shadowOffsetX = 200; g.fillRect(-181, 17, 90, 30); g.fillRect(-177, 19, 82, 26);
       g.shadowBlur = 4; for (const x of [32, 87]) for (const y of [14, 41]) g.fillRect(x - 200, y, 11, 9);
       return new T.CanvasTexture(c);
+    }
+
+    // Köprü ayağının çevresindeki köpük: ortası boş, kenarı dağınık halka
+    kopuk() {
+      const N = 128, c = tuval(N), g = c.getContext('2d'), r = rastgele(41);
+      for (let i = 0; i < 520; i++) { const a = r() * 6.283, d = 15 + r() * r() * 40, x = N / 2 + Math.cos(a) * d, y = N / 2 + Math.sin(a) * d; g.fillStyle = 'rgba(236,243,243,' + (0.8 * (1 - (d - 15) / 42)).toFixed(3) + ')'; g.beginPath(); g.ellipse(x, y, 2 + r() * 5, 1 + r() * 1.6, a + 1.57, 0, 6.283); g.fill(); }
+      return this.hazir(c);
     }
 
     // Kenarları birleşen dalga dokusu (yüzey eğimi)

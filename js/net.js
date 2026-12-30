@@ -313,7 +313,7 @@
       }
       return {
         round: g.round, phase: g.phase, mode: g.mode, left: g.left, runnerId: g.runnerId, cap: g.cap, dnf: Math.ceil(g.dnf), solo: g.solo,
-        map: g.map, time: g.time + this.acc, el: g.elapsed + ahead, cars, stale: false, ping: 0
+        map: g.map, time: g.time + this.acc, el: g.elapsed + ahead, cars, dusen: g.dusenler, stale: false, ping: 0
       };
     }
 
@@ -495,7 +495,7 @@
         this.mapSeed = m.sd;
         this.mapMode = m.md;
       }
-      const s = Object.assign({}, m, { cars: m.c.map(K.unpackCar) });
+      const s = Object.assign({}, m, { cars: m.c.map(K.unpackCar), du: K.cleanDusen(m.du) });
       const prev = this.snaps[this.snaps.length - 1];
       if (prev && prev.rd !== s.rd) { this.snaps = []; this.pred = null; this.hist = []; }
       this.snaps.push(s);
@@ -573,7 +573,7 @@
         round: s.rd, phase: s.ph, mode: s.md, left: Math.max(0, s.ph === 'oyun' && s.solo && s.md === 'kovalama' ? s.tl : s.tl - Math.min(age, 1)),
         runnerId: s.ru, cap: s.cap, dnf: Number.isFinite(s.dn) ? s.dn : 0, solo: !!s.solo, map: this.map,
         time: s.T / 1000 + this.hist.length * C.TICK + this.acc,
-        el: s.el + (s.ph === 'oyun' ? this.hist.length * C.TICK + this.acc : 0), cars,
+        el: s.el + (s.ph === 'oyun' ? this.hist.length * C.TICK + this.acc : 0), cars, dusen: s.du,
         stale: this.lost || t - this.heard > 1500, ping: this.ping
       };
     }

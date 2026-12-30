@@ -12,7 +12,7 @@
     TAGLINE: 'Kings of Downtown',
 
     // Ağ protokolü değişirse artır: eski sayfası açık kalan oyuncu uyarı alır.
-    PROTO: 22,
+    PROTO: 23,
     ROOM_PREFIX: 'nab-oda-v1-',
     CODE_LEN: 5,
     CODE_ALPHABET: 'ABCDEFGHJKMNPQRSTUVWXYZ23456789',
@@ -51,7 +51,11 @@
     BOT_START: 2600,        // polis bot daha uzaktan gelir
     BOT_HUNT: [1, 2, 3, 2, 2, 1, 1, 1, 1, 1, 1], // polis sayısına göre doğrudan kovalayan bot
     BOT_KEEP: 3200,         // öteki botlar bu kadar uzakta bekler, hırsıza kaçacak yer kalır
-    PTS_SURVIVE: 50,       // dayanılan süreye göre 0-50
+    GORUS: 1400,            // polis hırsızı arada bina yoksa bu uzaklıktan görür (140 m)
+    IZ_ARA: 0.2,            // görüş bu aralıkla yoklanır (sn)
+    IZ_GEC: 0.6,            // gözden kaybolduktan sonra son görüldüğü yer bu gecikmeyle işaretlenir
+    IZ_SURE: 7,             // işaretin solup kaybolma süresi
+    PTS_SURVIVE: 50,      // dayanılan süreye göre 0-50
     PTS_ESCAPE: 50,         // süre sonuna kadar kaçana ek
     PTS_CATCH: 60,
     PTS_ASSIST: 30,
@@ -79,6 +83,10 @@
     SUMO_DROP: 10,          // ilk parça bu saniyede düşer
     SUMO_DROP_STEP: 3.5,
     SUMO_WARN: 3,           // düşmeden önce yanıp sönme süresi
+    SUMO_VURUS: 60,         // bundan hızlı çarpan, rakibine vurmuş sayılır
+    SUMO_VURAN: 3,          // vurduktan sonra bu sürede düşen rakip vurana yazılır
+    SUMO_DUSUR: 5,          // düşürülen rakip başına ek puan
+    SUMO_DUSUR_EN: 4,       // en çok bu kadarı puan verir: ek puan birinciliği geçmez
     V_SUMO: 230,
     GRIP_SUMO: 300,
     PUSH: 0.6,              // çarpışma sertliği
@@ -174,6 +182,8 @@
   // Turnuva: kısa turlar art arda gelir, son turda puanlar ikiye katlanır
   K.TOUR = ['parkur', 'sumo', 'kovalama', 'yuzyuze', 'sumo'];
   // Oyun listeleri: turlar sırayla oynanır, puanlar toplanır. 'mod' ya da 'mod:harita no'
+  // Parkurda her pistin iki sabit düzeni var: tanınır, rekoru karşılaştırılır
+  K.PIST_TOHUM = [[1, 193], [9, 345], [113, 209], [73, 361], [33, 225], [41, 329]];
   K.HARITALAR = {
     parkur: ['Klasik', 'Büyük Atlayış', 'Kıvrım', 'Çatal', 'Boru Hattı', 'Kule'], yuzyuze: [],
     sumo: ['Yuvarlak', 'Halka', 'Parçalı', 'Kayan'], kovalama: ['Çarşı', 'Meydan', 'Sahil']

@@ -82,7 +82,7 @@
       this.kalip = new T.BufferGeometry(); this.kalip.setAttribute('position', new T.Float32BufferAttribute([...kalip[0], ...kalip[1]], 3));
       this.kalipMat = new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
       this.box5 = new T.BoxGeometry(1, 1, 1); this.box5.setIndex([...this.box5.index.array].filter((_, i) => i < 18 || i > 23)); this.box5.clearGroups(); // alt yüzü yok, görünmez
-      this.cyl = new T.CylinderGeometry(1, 1, 1, 28);
+      this.cyl = new T.CylinderGeometry(1, 1, 1, 56);
       this.ince = new T.CylinderGeometry(1, 1, 1, 8); // direk, gövde, köprü ayağı
       this.direk = new T.CylinderGeometry(1, 1, 1, 5, 1, true);
       this.duba = new T.CylinderGeometry(1, 1, 1, 14);
@@ -128,7 +128,8 @@
       const s = this.sun, adim = GOLGE * 2 / 1536 * 4;
       s.target.position.set(Math.round(x / adim) * adim, h || 0, Math.round(z / adim) * adim);
       s.position.copy(s.target.position).addScaledVector(GUNES, 1100);
-      this.kubbe.position.set(this.cam.position.x, 0, this.cam.position.z); this.ufuk.position.set(this.cam.position.x, 870, this.cam.position.z); this.zaman.value = performance.now() / 1000 % 3600;
+      this.kubbe.position.set(this.cam.position.x, 0, this.cam.position.z); this.ufuk.position.set(this.cam.position.x, this.cam.position.y + 938, this.cam.position.z); // çok uzaktaki kıyı hep ufuk çizgisinde durur
+      this.zaman.value = performance.now() / 1000 % 3600;
     }
 
     // Fotoğraf dokulu zemin ve duvar malzemesi
@@ -153,7 +154,7 @@
 
     resize(cap) {
       if (cap !== undefined) this.pixelCap = Math.max(0.75, Math.min(cap, 1.75));
-      const w = innerWidth, h = innerHeight, d = Math.max(0.75, Math.min(devicePixelRatio || 1, this.pixelCap));
+      const w = innerWidth, h = this.yuk || innerHeight, d = Math.max(0.75, Math.min(devicePixelRatio || 1, this.pixelCap));
       this.w = w; this.h = h; this.dpr = d;
       this.gl.setPixelRatio(d);
       this.gl.setSize(w, h, false);
@@ -387,6 +388,11 @@
           lambalar.push({ dev, x, y, sx: 1.1, sy: 84, sz: 1.1, color: '#4a5055' }, { x, y, sx: 2.2, sy: 8, sz: 2.2, color: '#3c4145' });
           esya.push({ dev, x: x + dx * 10, y: y + dy * 10, z: 83, sx: dx ? 22 : 1.4, sy: 1.4, sz: dx ? 1.4 : 22, color: '#4a5055' }, { dev, x: x + dx * 20, y: y + dy * 20, z: 81.4, sx: dx ? 12 : 5, sy: 2, sz: dx ? 5 : 12, color: '#d5d8da' });
         }
+        // Kaldırım ağacı: küçük, çarpınca lamba gibi devrilir
+        if (b.type !== 'kum' && b.type !== 'park') for (const k of [0.32, 0.68]) for (const [u, v] of [[14, C.BLOCK * k], [C.BLOCK - 14, C.BLOCK * k], [C.BLOCK * k, 14], [C.BLOCK * k, C.BLOCK - 14]]) {
+          const x = b.x + u, y = b.y + v, dev = this.devir(x, y, 16), t = (x * 7 + y * 13 | 0) % 5, boy = 60 + t * 4;
+          this.disAgac.push({ govde: { dev, x, y, sx: 1.9, sy: boy * 0.62, sz: 1.9, color: '#6d5a49' }, tepe: { dev, x, y, z: boy * 0.62, sx: 32 + t * 2, sy: boy * 0.74, sz: 32 + t * 2, a: t * 1.3, color: ['#ffffff', '#e6ecd2', '#d2dfc4'][t % 3] } });
+        }
         const cy = b.y + C.BLOCK / 2;
         const dev = i % 3 === 0 && this.devir(b.x + 17, cy, 24);
         if (dev) esya.push({ dev, x: b.x + 17, y: cy, z: 6, sx: 8, sy: 1.4, sz: 34, color: '#7c5638' }, { dev, x: b.x + 21, y: cy, z: 9, sx: 1.4, sy: 7, sz: 34, color: '#7c5638' }, { dev, x: b.x + 17, y: cy - 13, z: 1.5, sx: 7, sy: 5, sz: 1.6, color: '#33373b' }, { dev, x: b.x + 17, y: cy + 13, z: 1.5, sx: 7, sy: 5, sz: 1.6, color: '#33373b' });
@@ -515,7 +521,13 @@
         if (!q.uc) sonS = q.s;
         ayak.push({ x, y, z: -90, sx: q.uc ? 40 : 15, sy: h + 72, sz: q.uc ? 40 : 15, color: '#a7a49b' }, { x, y, z: h - 34, sx: q.uc ? 90 : 46, sy: 14, sz: q.uc ? 90 : 46, color: '#8f8c84' });
       }
+      // Su çizgisinde ıslak koyu kuşak ve köpük halkası
+      const kopuk = [];
+      for (const q of ayak.filter(q => q.z === -90)) { kopuk.push({ x: q.x, y: q.y, z: -69.4, sx: q.sx * 4.4, sy: 1, sz: q.sx * 4.4, a: q.x % 6, color: '#ffffff' }); ayak.push({ x: q.x, y: q.y, z: -90, sx: q.sx + 0.7, sy: 31, sz: q.sx + 0.7, color: '#4b5049' }); }
       this.many(this.ince, ayak, this.yuzey('siva', undefined, 0.2));
+      const kt = this.doku.kopuk(); this.textures.add(kt); const km = new T.MeshBasicMaterial({ map: kt, transparent: true, depthWrite: false }); this.mats.set('kopuk', km);
+      const kg = new T.InstancedMesh(new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), km, Math.max(1, kopuk.length)), ko = new T.Object3D(); kg.count = kopuk.length; kg.frustumCulled = false;
+      kopuk.forEach((q, i) => { ko.position.set(q.x, q.z, q.y); ko.rotation.y = q.a; ko.scale.set(q.sx, 1, q.sz); ko.updateMatrix(); kg.setMatrixAt(i, ko.matrix); }); this.world.add(kg);
 
       // Yola boyanmış işaretler zeminin eğimine uyar
       const boya = (x, y, a, bx, bz, r, k, z) => { const co = Math.cos(a), si = Math.sin(a), f = (i, j) => { const X = x + co * i * bx / 2 - si * j * bz / 2, Y = y + si * i * bx / 2 + co * j * bz / 2; return [X, K.yer(map, X, Y, k).h + (z || 0.8), Y]; }; dort(ip, 0, ic, f(-1, -1), f(1, -1), f(1, 1), f(-1, 1), 0, r); };
@@ -583,15 +595,15 @@
         const sh = new T.Shape(), full = a1 - a0 > 6.28;
         sh.absarc(0, 0, r1, a0, a1, false);
         if (full) { const d = new T.Path(); d.absarc(0, 0, r0, 0, Math.PI * 2, true); sh.holes.push(d); } else sh.absarc(0, 0, r0, a1, a0, true);
-        const m = new T.Mesh(new T.ExtrudeGeometry(sh, { depth: h, bevelEnabled: false, curveSegments: full ? 28 : 6 }).rotateX(Math.PI / 2), mat);
+        const m = new T.Mesh(new T.ExtrudeGeometry(sh, { depth: h, bevelEnabled: false, curveSegments: full ? 56 : 14 }).rotateX(Math.PI / 2), mat);
         m.position.y = y; m.receiveShadow = true; to.add(m); return m;
       };
       if (map.hole) {
         const q = map.hole, tur = Math.PI * 2;
-        slice(g, q, 1, 0, tur, 0, 34, this.mat('#ff4b3e'));
-        slice(g, q + 0.03, 0.965, 0, tur, 0.4, 2, this.mat('#f5f1e6'));
+        slice(g, q, 1, 0, tur, 0, 34, this.yuzey('asfalt', { color: '#ff4b3e' }));
+        slice(g, q + 0.03, 0.965, 0, tur, 0.4, 2, this.yuzey('asfalt', { color: '#f5f1e6' }));
         slice(g, q + 0.06, 0.93, 0, tur, 0.8, 2, this.yuzey('asfalt', { color: '#66686c' }));
-        slice(g, 0.635, 0.66, 0, tur, 1.2, 2, this.mat('#ffc21a'));
+        slice(g, 0.635, 0.66, 0, tur, 1.2, 2, this.yuzey('asfalt', { color: '#ffc21a' }));
         this.world.add(g);
         return;
       }
@@ -600,11 +612,11 @@
         map.segments.forEach((o, i) => {
           const part = new T.Group(), mat = this.doku.yuzey('asfalt', { color: '#ffffff' }); this.mats.set('sumo-parca-' + i, mat);
           slice(part, q, 1, o.a0 + 0.012, o.a1 - 0.012, 0, 26, mat);
-          slice(part, 0.94, 1, o.a0 + 0.012, o.a1 - 0.012, 0.6, 2, this.mat('#ff4b3e'));
+          slice(part, 0.94, 1, o.a0 + 0.012, o.a1 - 0.012, 0.6, 2, this.yuzey('asfalt', { color: '#ff4b3e' }));
           g.add(part); this.parts.push({ part, mat, o, color: i % 2 ? '#74767b' : '#626469' });
         });
       }
-      const disc = (r, y, h, color) => { const m = new T.Mesh(this.cyl, color === '#4d5268' ? this.yuzey('asfalt', { color: '#66686c' }) : this.mat(color)); m.receiveShadow = true; m.scale.set(r, h, r); m.position.y = y - h / 2; g.add(m); };
+      const disc = (r, y, h, color) => { const m = new T.Mesh(this.cyl, this.yuzey('asfalt', { color: color === '#4d5268' ? '#66686c' : color })); m.receiveShadow = true; m.scale.set(r, h, r); m.position.y = y - h / 2; g.add(m); };
       const dis = map.segments.length ? C.SUMO_CORE : 1;
       disc(dis, 0, 34, '#ff4b3e');
       disc(dis - 0.035, 0.4, 2, '#f5f1e6');
@@ -967,13 +979,23 @@
       const me = r && carById(v.cars, meId); // halka uzaktan yer belli etmesin
       this.ring.visible = !!r && (!me || Math.hypot(r.x - me.x, r.y - me.y) < C.AD_UZAK);
       if (r) { this.ring.position.set(r.x, 3, r.y); this.ring.material.opacity = 0.35 + 0.6 * v.cap; }
+      if (!this.izHalka) {
+        this.izHalka = new T.Mesh(new T.RingGeometry(52, 70, 40).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: '#ffc21a', transparent: true, depthWrite: false }));
+        this.scene.add(this.izHalka);
+      }
+      const iz = this.izVar(v, meId);
+      this.izHalka.visible = iz;
+      if (iz) { this.izHalka.position.set(v.iz.x, 2.6, v.iz.y); this.izHalka.material.opacity = 0.55 * v.iz.guc; }
     }
+
+    // Hırsızın son görüldüğü yeri polis ve polisi izleyen görür, hırsız görmez
+    izVar(v, meId) { return !!v.iz && v.iz.guc > 0 && (carById(v.cars, meId) ? meId : this.izle) !== v.runnerId; }
 
     // Menü arkası: şehirde dört plan sırayla gösterilir, araları kararıp açılır. İlk planda seçilen araba gezer
     drawIdle(map, t, veh, giris, renk) {
       if (this.contextLost) return;
       this.setMap(map);
-      if (this.ring) this.ring.visible = false;
+      if (this.ring) this.ring.visible = this.izHalka.visible = false;
       const SURE = 9, S = map.size, P = map.pitch, yol = i => i * P + C.ROAD / 2, serit = C.ROAD * 0.2, sakin = matchMedia('(prefers-reduced-motion: reduce)').matches;
       veh = K.cleanVeh(veh);
       if (this.vitrinVeh !== veh || !(t - this.vitrinT < 1)) this.vitrinBas = t; // araba değişince hemen o gösterilir
@@ -1041,6 +1063,13 @@
           if (v.mode === 'kovalama' && !v.solo && (!me || me.id === v.runnerId || c.id === v.runnerId)) continue; // haritada sadece takım arkadaşı
           g.fillStyle = v.mode === 'kovalama' ? (c.id === v.runnerId ? '#ff4b3e' : '#8fb0ff') : v.mode === 'yuzyuze' ? (c.team ? '#5cc2ff' : '#ffc21a') : K.colorOf(c.id);
           g.beginPath(); g.arc(X + c.x * m.k + m.ox, Y + c.y * m.k + m.oy, 3.5, 0, 7); g.fill();
+        }
+        if (this.izVar(v, me && me.id)) {
+          const x = X + v.iz.x * m.k + m.ox, y = Y + v.iz.y * m.k + m.oy;
+          g.globalAlpha = v.iz.guc; g.fillStyle = g.strokeStyle = '#ffc21a'; g.lineWidth = 1.5;
+          g.beginPath(); g.arc(x, y, 7, 0, 7); g.stroke();
+          g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '800 10px system-ui, sans-serif'; g.fillText('?', x, y + 0.5);
+          g.globalAlpha = 1;
         }
         if (me) this.arrow(X + me.x * m.k + m.ox, Y + me.y * m.k + m.oy, me.a, 7, '#ffffff');
       }

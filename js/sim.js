@@ -350,7 +350,8 @@
 
   // Araba burun, orta ve kuyruk dairesidir: 44 birim boy, 21 birim en. İki arabanın en yakın daireleri çarpışır
   const UCLAR = [1, 0, -1];
-  function collideCars(cars, push, map) {
+  // vur(a, b, aHiz, hiz): yaklaşma hızı ve a'nın bundaki payı
+  function collideCars(cars, push, map, vur) {
     const min = C.CAR_EN * 2, uzak = min + C.CAR_BOY * 2;
     const solid = cars.filter(c => !c.fall && !c.ghost && !c.done && !c.out);
     const yuk = c => c.z + (map.kind === 'pist' ? K.yer(map, c.x, c.y, K.bolum(map, c)).h : 0);
@@ -371,6 +372,7 @@
       b.x += nx * depth * pushB; b.y += ny * depth * pushB;
       const rel = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
       if (rel < 0) {
+        if (vur) vur(a, b, a.vx * nx + a.vy * ny, -rel);
         const imp = rel * push * ma * mb / sum;
         if (rel < -60) a.hit = b.hit = C.HIT_TIME;
         a.vx += nx * imp / ma; a.vy += ny * imp / ma;
@@ -395,8 +397,12 @@
   K.cleanVeh = v => Number.isInteger(v) && v >= 0 && v < K.VEHICLES.length ? v : 0;
 
   // harita verilirse o haritayı üreten bir tohum bulur
-  const newSeed = (mod, harita) => {
+  const newSeed = (mod, harita, son) => {
     let s;
+    if (mod === 'parkur') { // aynı düzen art arda gelmez
+      const l = (harita >= 0 ? [K.PIST_TOHUM[harita]] : K.PIST_TOHUM).flat().filter(t => t !== son);
+      return l[Math.floor(Math.random() * l.length)];
+    }
     do s = 1 + Math.floor(Math.random() * 2147483646); while (harita >= 0 && (s >>> 3) % K.HARITALAR[mod].length !== harita);
     return s;
   };
@@ -431,6 +437,7 @@
       this.solo = false;
       this.elapsed = 0;
       this.finishers = [];       // yarışta bitirenler, sumoda elenenler (sırayla)
+      this.vuran = new Map();    // sumo: araba -> ona en son vuran araba ve zamanı
       this.result = null;
       this.dnf = 0;
       this.rev = 1;              // oyuncu listesi her değiştiğinde artar
@@ -645,13 +652,14 @@
       this.turn++;
       // Herkes birer kez hırsız olunca yeni şehre geçilir
       if (this.mode === 'kovalama' && (on.every(p => p.runs === on[0].runs) || harita >= 0 && (this.citySeed >>> 3) % 3 !== harita)) this.citySeed = newSeed('kovalama', harita);
-      this.seed = this.mode === 'kovalama' ? this.citySeed : newSeed(this.mode, harita);
+      this.seed = this.mode === 'kovalama' ? this.citySeed : newSeed(this.mode, harita, this.sonPist); if (this.mode === 'parkur') this.sonPist = this.seed;
       if (this.map.seed !== this.seed || this.map.mode !== this.mode) this.map = K.makeMap(this.mode, this.seed);
       this.round++;
       this.result = null;
       this.cap = 0;
       this.elapsed = 0;
       this.finishers = [];
+      this.vuran.clear();
       this.bosta = 0;
       this.dnf = 0;              // yarış: kalanların süresi, 0 ise sayaç başlamadı
       this.runnerId = 0;
@@ -722,6 +730,8 @@
         const p = this.players.get(f.id);
         if (!p) return;
         this.give(gained, p, type === 'yaris' && !f.secs ? C.RACE_DNF : C.RANK_PTS[Math.min(i, C.RANK_PTS.length - 1)]);
+        const n = type === 'sumo' ? this.finishers.filter(q => q.kim === f.id).length : 0;
+        if (n) this.give(gained, p, Math.min(n, C.SUMO_DUSUR_EN) * C.SUMO_DUSUR);
         rows.push([p.name + (p.bot ? ' · bot' : ''), Math.round(f.secs * 100) / 100, p.id]);
       });
       this.close({ type, order: rows, gained });
@@ -760,7 +770,8 @@
         if (inp[0] || inp[1] || inp[2]) p.sonTus = this.elapsed;
         K.stepCar(p.car, inp, K.carSpeed(this.mode, p.id === this.runnerId, cops.length), this.map, dt, this.time, this.elapsed);
       }
-      collideCars(act.map(p => p.car), this.mode === 'sumo' ? C.PUSH_SUMO : C.PUSH, this.map);
+      collideCars(act.map(p => p.car), this.mode === 'sumo' ? C.PUSH_SUMO : C.PUSH, this.map,
+        this.mode === 'sumo' ? (a, b, aHiz, hiz) => { this.vurus(a, b, aHiz, hiz); this.vurus(b, a, hiz - aHiz, hiz); } : null);
       for (const p of act) if (!p.car.fall && !p.car.out) collideMap(p.car, this.map, this.time, this.map.kind === 'pist' ? K.bolum(this.map, p.car) : -1);
       this.elapsed += dt;
       if (this.mode === 'kovalama') {
@@ -800,10 +811,22 @@
       this.finishRanked('yaris', this.finishers.concat(rest));
     }
 
+    // Vuran, yaklaşma hızının en az üçte birini getirendir. Aynı rakibi itmeyi sürdürdükçe süre tazelenir
+    vurus(kim, kime, pay, hiz) {
+      if (pay * 3 < hiz) return;
+      const son = this.vuran.get(kime);
+      if (hiz > C.SUMO_VURUS || pay > 20 && son && son.kim === kim && this.elapsed - son.an <= C.SUMO_VURAN) this.vuran.set(kime, { kim, an: this.elapsed });
+    }
+
+    // Sumoda düşenler sırayla: [düşen, düşüren], kendi düşende 0
+    get dusenler() { return this.mode === 'sumo' ? this.finishers.map(f => [f.id, f.kim]) : []; }
+
     playSumo(act) {
       // Düşmeye başlayan elenmiştir; platformdan son düşen kazanır
       for (const p of act) {
-        if ((p.car.fall || p.car.out) && !this.finishers.some(f => f.id === p.id)) this.finishers.push({ id: p.id, secs: this.elapsed });
+        if (!p.car.fall && !p.car.out || this.finishers.some(f => f.id === p.id)) continue;
+        const son = this.vuran.get(p.car), kim = son && this.elapsed - son.an <= C.SUMO_VURAN && act.find(o => o.car === son.kim);
+        this.finishers.push({ id: p.id, secs: this.elapsed, kim: kim ? kim.id : 0 });
       }
       const alive = act.filter(p => !p.car.fall && !p.car.out);
       if (alive.length > (this.solo ? 0 : 1) && this.left > 0) return;
@@ -826,7 +849,8 @@
       return {
         t: 's', n: this.tickNo, T: Math.round(this.time * 1000), rd: this.round, ph: this.phase,
         md: this.mode, sd: this.seed, tl: q(Math.max(0, this.left), 100), el: q(this.elapsed, 1000), ru: this.runnerId,
-        cap: q(this.cap, 100), dn: Math.ceil(this.dnf), solo: this.solo ? 1 : 0, c: cars
+        cap: q(this.cap, 100), dn: Math.ceil(this.dnf), solo: this.solo ? 1 : 0, c: cars,
+        du: this.mode === 'sumo' ? this.dusenler : undefined
       };
     }
 
@@ -839,6 +863,9 @@
       };
     }
   };
+
+  K.cleanDusen = l => !Array.isArray(l) ? [] : l.filter(q => Array.isArray(q) && Number.isInteger(q[0]) && q[0] > 0).slice(0, C.MAX_PLAYERS)
+    .map(q => [q[0], Number.isInteger(q[1]) && q[1] > 0 && q[1] !== q[0] ? q[1] : 0]);
 
   // Paketteki dizi -> araba nesnesi
   K.unpackCar = a => ({
