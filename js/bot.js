@@ -55,12 +55,17 @@
         m -= l * (1 - t);
       }
       const dx = P[k + 1].x - P[k].x, dy = P[k + 1].y - P[k].y, l = hyp(dx, dy) || 1;
-      return { x: P[k].x + dx * t, y: P[k].y + dy * t, ux: dx / l, uy: dy / l };
+      return { x: P[k].x + dx * t, y: P[k].y + dy * t, ux: dx / l, uy: dy / l, b: P[k + 1].b || 0 };
     };
     const speed = hyp(c.vx, c.vy), q = ahead(80 + speed * 0.2);
     // Karşılıklı yarışta herkes kendi sağından gider, parkurda herkesin şeridi başka
     let off = map.mode === 'yuzyuze' ? 34 + ai.lane * 12 : ai.lane * 24;
     const things = [], bolum = K.bolum(map, c);
+    // Yolun kenarındaki hızlandırıcıya, kendi tarafındaysa yönelir
+    for (const o of map.pads) if (Math.abs(o.k - bolum) <= 1) {
+      const s = (o.x - c.x) * q.ux + (o.y - c.y) * q.uy, t = (o.x - q.x) * -q.uy + (o.y - q.y) * q.ux;
+      if (s > 20 && s < 420 && Math.abs(t) > 40 && Math.abs(t) < 110 && t * ai.lane > 0) off = t * 0.85;
+    }
     for (const o of map.circles) {
       const d = hyp(o.x - c.x, o.y - c.y);
       if (d < 560 && Math.abs(o.k - bolum) <= 1) things.push(K.circleAt(o, game.time + d / Math.max(speed, 120)));
@@ -79,7 +84,7 @@
     for (let d = 170; d < 260 + speed * speed / (C.BRAKE * 1.5); d += 110) {
       const u = ahead(d), kivrim = Math.abs(K.angDiff(Math.atan2(u.uy, u.ux), Math.atan2(once.uy, once.ux))) / 110; once = u;
       if (kivrim < 2e-4) continue;
-      const izin = Math.sqrt(C.GRIP * 0.95 / kivrim + 1.4 * C.BRAKE * Math.max(0, d - 130));
+      const izin = Math.sqrt((C.GRIP * 0.95 + C.GRAVITY * 0.8 * u.b) / kivrim + 1.4 * C.BRAKE * Math.max(0, d - 130));
       if (speed > izin) gas = Math.min(gas, speed > izin * 1.06 ? -0.8 : 0);
     }
     // Çok öne geçen bot gazı kısar; geride kalan hızlanmaz, hile yok
@@ -94,25 +99,59 @@
   // ---------- Sumo ----------
   function sumo(game, p, ai) {
     // Hesap güvenli alanın ortasına göre yapılır; Kayan'da biraz sonraki orta alınır
-    const map = game.map, orta = K.sumoMerkez(map, game.elapsed + 1), X = orta.x, Y = orta.y, yerel = o => ({ x: o.x - X, y: o.y - Y, a: o.a, vx: o.vx, vy: o.vy });
-    const c = yerel(p.car), R = K.sumoRadius(game.elapsed), speed = hyp(c.vx, c.vy), out = c.x * c.vx + c.y * c.vy > 0;
-    const nx = c.x + c.vx * 0.5, ny = c.y + c.vy * 0.5, edge = hyp(nx, ny), hole = (map.hole || 0) * R, at = Math.atan2(c.y, c.x);
+    const map = game.map, el = game.elapsed, orta = K.sumoMerkez(map, el + 1), X = orta.x, Y = orta.y, yerel = o => ({ x: o.x - X, y: o.y - Y, a: o.a, vx: o.vx, vy: o.vy });
+    const c = yerel(p.car), R = K.sumoRadius(el), speed = hyp(c.vx, c.vy), hole = (map.hole || 0) * R, at = Math.atan2(c.y, c.x), r = hyp(c.x, c.y) || 1;
+    const huy = ai.sumo || (ai.sumo = { sabir: Math.random() < 0.4, kurnaz: 0.3 + Math.random() * 0.5, hedef: 0, pusu: 2 + Math.random() * 3, kac: 0, kacYon: 1, gelen: 0 });
     // Halkada güvenli yer orta çizgi: oraya gidiş yönünde biraz ileriden katılır
-    const ring = t => [Math.cos(t) * (R + hole) / 2, Math.sin(t) * (R + hole) / 2];
-    const home = hole ? ring(at + (c.x * Math.sin(c.a) - c.y * Math.cos(c.a) < 0 ? -0.6 : 0.6)) : [0, 0];
-    const inside = hole && edge < hole + 34, soon = !K.sumoFloor(map, c.x + X, c.y + Y, game.elapsed + 1.4) || !K.sumoFloor(map, nx + X, ny + Y, game.elapsed + 0.9);
+    const ring = t => [Math.cos(t) * (R + hole) / 2, Math.sin(t) * (R + hole) / 2], saat = c.x * Math.sin(c.a) - c.y * Math.cos(c.a) < 0 ? -1 : 1;
+    const home = hole ? ring(at + saat * 0.6) : [0, 0];
+
+    let foe = null, kim = 0, d = 1e9, alive = 1;
+    for (const o of game.players.values()) if (o !== p && o.car && !o.car.fall && !o.car.out) {
+      alive++;
+      // Kenara yakın olan çekici; başkasının peşinde olduğu rakip daha az, herkes aynı arabaya yığılmasın
+      let q = yerel(o.car), m = hyp(q.x - c.x, q.y - c.y) - hyp(q.x, q.y) * 0.5 - (huy.hedef === o.id ? 50 : 0);
+      for (const b of game.players.values()) if (b !== p && b !== o && b.ai && b.ai.sumo && b.ai.sumo.hedef === o.id && b.car && !b.car.fall && !b.car.out) m += 60;
+      if (!K.sumoFloor(map, o.car.x, o.car.y, el + 1)) m += 400;
+      if (m < d) { d = m; foe = q; kim = o.id; }
+    }
+    huy.hedef = kim;
+    const fr = foe ? hyp(foe.x, foe.y) || 1 : 1, gap = foe ? hyp(foe.x - c.x, foe.y - c.y) : 1e9;
+
+    // Hızlandıkça daha uzağa bakar: durma yolu hızın karesiyle uzar. Önünde itecek rakip varken ve son düelloda gözü karadır
+    const on = gap < 95 && Math.abs(aim(c, foe.x, foe.y)) < 0.4, uz = on || R < 280 || alive < 3 ? 0.5 : Math.max(0.5, 0.3 + speed / 320), nx = c.x + c.vx * uz, ny = c.y + c.vy * uz, edge = hyp(nx, ny), out = c.x * c.vx + c.y * c.vy > 0;
+    const inside = hole && edge < hole + 34, soon = !K.sumoFloor(map, c.x + X, c.y + Y, el + 1.8) || !K.sumoFloor(map, nx + X, ny + Y, el + 0.9);
     if (edge > R - 34 || inside || soon) {   // bu hızla düşecek: güvenli yere dön, boşluğa gidiyorsa frene bas
       const a = aim(c, home[0], home[1]);
       return [clamp(a * 3, -1, 1), (inside ? !out : out) && Math.abs(a) > 0.5 && speed > 70 ? -1 : 1];
     }
-    let foe = null, d = 1e9;
-    for (const o of game.players.values()) if (o !== p && o.car && !o.car.fall && !o.car.out) {
-      const q = yerel(o.car), m = hyp(q.x - c.x, q.y - c.y) - hyp(q.x, q.y) * 0.5;   // kenara yakın olan daha çekici
-      if (m < d) { d = m; foe = q; }
-    }
     if (!foe) return [clamp(aim(c, 0, 0) * 2, -1, 1), 0.4];
+
+    // Pusu: üstüne hızla gelen varsa ve arkası kenarsa yana kaçar, gelen boşa düşer
+    if (huy.kac > 0) { huy.kac -= DT; return [huy.kacYon, 1]; }
+    let gelen = 0;
+    if (R - r < 190 && !hole) for (const o of game.players.values()) if (o !== p && o.car && !o.car.fall && !o.car.out) {
+      const q = yerel(o.car), dx = c.x - q.x, dy = c.y - q.y, m = hyp(dx, dy) || 1, hiz = ((q.vx - c.vx) * dx + (q.vy - c.vy) * dy) / m;
+      if (m < 210 && hiz > 100 && m / hiz < 1 && hyp(q.x, q.y) < r) {
+        gelen = o.id;
+        if (huy.gelen !== o.id && Math.abs(aim(c, q.x, q.y)) > 0.5 && Math.random() < huy.kurnaz * (alive < 3 ? 0.4 : 1)) {
+          const yan = Math.cos(c.a) * dy - Math.sin(c.a) * dx; huy.kac = 0.35 + Math.random() * 0.25; huy.kacYon = yan > 0 ? -1 : 1;
+        }
+      }
+    }
+    huy.gelen = gelen;
+
+    // Sabırlı bot kalabalıkta içeride dolanır, açık veren olunca saldırır
+    if (huy.sabir && alive > 3 && !hole && !map.segments.length) {
+      if (huy.pusu > 0 && !(gap < 280 && fr > r + 25)) {
+        huy.pusu -= DT; const q = at + saat * 0.8, w = aim(c, Math.cos(q) * R * 0.3, Math.sin(q) * R * 0.3);
+        return [clamp(w * 3, -1, 1), speed > 110 ? 0 : 0.7];
+      }
+      if (huy.pusu <= 0) huy.pusu = -1; else huy.pusu = Math.max(huy.pusu, 0.8);
+    }
+
     // Rakibin iç tarafından gelirse darbe onu dışarı atar
-    const fr = hyp(foe.x, foe.y) || 1, gap = hyp(foe.x - c.x, foe.y - c.y), t = clamp(gap / 260, 0, 0.7);
+    const t = clamp(gap / 260, 0, 0.7);
     if (hole) {   // arada boşluk varsa halkanın çevresinden dolan
       const dx = foe.x - c.x, dy = foe.y - c.y, u = clamp(-(c.x * dx + c.y * dy) / (gap * gap || 1), 0, 1);
       if (hyp(c.x + dx * u, c.y + dy * u) < hole + 40) {
@@ -120,9 +159,11 @@
         return [clamp(w * 3, -1, 1), Math.abs(w) > 1.3 && speed > 120 ? -0.4 : 0.8];
       }
     }
-    const inner = gap > 110 && hyp(c.x, c.y) > fr && fr - 60 > hole + 30 ? 60 : 0;
+    const inner = gap > 110 && r > fr && fr - 60 > hole + 30 ? 60 : 0;
     const a = aim(c, foe.x + foe.vx * t - foe.x / fr * inner, foe.y + foe.vy * t - foe.y / fr * inner);
-    return [clamp(a * 3, -1, 1), Math.abs(a) > 1.3 && speed > 120 ? -0.4 : 1];
+    // Kalabalık başlangıçta tam hızla dalmaz: ilk saniyelerde kimse ne olduğunu anlamadan elenmesin
+    const yavas = el < 8 && alive > 5 && speed > 120;
+    return [clamp(a * 3, -1, 1), Math.abs(a) > (alive < 3 ? 1 : 1.3) && speed > 110 ? -0.4 : yavas ? 0 : 1];
   }
 
   // ---------- Şehir ----------
@@ -168,6 +209,18 @@
     return best;
   }
 
+  // Gideceği yönde park etmiş araba varsa yanından geçecek kadar kırar
+  function kacin(map, c, a) {
+    const cos = Math.cos(c.a + a), sin = Math.sin(c.a + a), bak = 90 + hyp(c.vx, c.vy) * 0.45;
+    let yakin = bak, ek = 0;
+    K.parkYakin(map, c.x, c.y, bak, q => {
+      const dx = q.x - c.x, dy = q.y - c.y, on = dx * cos + dy * sin, yan = dy * cos - dx * sin, en = 28 + 14 * Math.abs(Math.sin(q.a) * cos - Math.cos(q.a) * sin);
+      if (on < 12 || on > yakin || Math.abs(yan) > en) return;
+      yakin = on; ek = Math.atan2(en + 4 - Math.abs(yan), Math.max(on - 20, 24)) * (yan > 0 ? -1 : 1);
+    });
+    return a + clamp(ek, -0.7, 0.7);
+  }
+
   function city(game, p, ai) {
     const c = p.car, map = game.map, X = map.crossings, speed = hyp(c.vx, c.vy), thief = p.id === game.runnerId;
     const run = game.players.get(game.runnerId), cops = game.cops().map(o => o.car);
@@ -188,7 +241,7 @@
       const rank = [...game.players.values()].filter(o => o !== p && o.bot && o.car && o.id !== run.id && hyp(o.car.x - t.x, o.car.y - t.y) < gap).length, far = rank >= C.BOT_HUNT[Math.min(cops.length, C.BOT_HUNT.length) - 1];
       if (!far && gap < 1700 && open(map, c.x, c.y, near.x, near.y)) {   // görüyorsa doğrudan üstüne
         ai.node = null;
-        const a = aim(c, near.x, near.y);
+        const a = kacin(map, c, aim(c, near.x, near.y));
         return [clamp(a * 2.6, -1, 1), Math.abs(a) > 1 && speed > 200 ? -0.6 : gap < 60 && speed > hyp(t.vx, t.vy) + 60 ? 0 : 1];
       }
       // Herkes aynı yerden gelmesin: bazıları hırsızın gideceği yeri keser
@@ -211,7 +264,7 @@
       q = X[ai.node]; d = hyp(q.x - c.x, q.y - c.y);
     } else if (d > 170 && game.tickNo % 20 === p.id % 20) ai.next = pick(map, c, ai.node, ai.prev, score);
     const n = X[ai.next], turn = Math.abs(K.angDiff(Math.atan2(n.y - q.y, n.x - q.x), Math.atan2(q.y - c.y, q.x - c.x)));
-    const a = aim(c, q.x, q.y), slow = turn > 0.6 ? (thief ? 145 : 165) : 520, need = Math.max(0, speed * speed - slow * slow) / (2 * C.BRAKE * 0.8);
+    const a = kacin(map, c, aim(c, q.x, q.y)), slow = turn > 0.6 ? (thief ? 145 : 165) : 520, need = Math.max(0, speed * speed - slow * slow) / (2 * C.BRAKE * 0.8);
     let gas = d - 100 < need ? -0.8 : 1;
     if (Math.abs(a) > 0.9 && speed > 170) gas = -0.7;
     return [clamp(a * 2.6, -1, 1), gas];

@@ -11,6 +11,9 @@
   // Fotoğrafın ortalama rengi (sRGB) ve bir karosunun oyundaki boyu
   const FOTO = { asfalt: ['#5a5a54', 150], cim: ['#4f3d15', 130], kaldirim: ['#958069', 84], tugla: ['#ac7453', 46], siva: ['#8d877a', 90], kum: ['#a5956e', 170] };
 
+  // İndirme burada başlar: sahne kurulurken ağ boş beklemesin. Yükleyici aynı resmi yeniden indirmez
+  K.onYukle = ['gokyuzu', ...Object.keys(FOTO)].map(ad => Object.assign(new Image(), { crossOrigin: 'anonymous', src: KOK + ad + '.jpg' }));
+
   const tuval = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h || w; return c; };
   const rastgele = seed => () => (seed = seed * 16807 % 2147483647) / 2147483647;
 
@@ -18,7 +21,9 @@
     constructor(gl, degisti) {
       this.gl = gl;
       this.foto = {};
-      const isler = [], yukle = (ad, is) => isler.push(new Promise(bitti => new T.TextureLoader().load(KOK + ad + '.jpg', t => { is(t); bitti(); }, undefined, bitti)));
+      this.siren = false; // şehir haritasında açılır
+      this.sirenYer = { value: [0, 1, 2].map(() => new T.Vector4()) }; this.sirenRenk = { value: [0, 1, 2].map(() => new T.Color(0, 0, 0)) };
+      const isler = [], yukle = (ad, is) => { const s = new Promise(bitti => new T.TextureLoader().load(KOK + ad + '.jpg', t => { is(t); bitti(); }, undefined, bitti)); isler.push(s); return s; };
       for (const ad in FOTO) {
         const c = new T.Color(FOTO[ad][0]), bos = new T.DataTexture(new Uint8Array(c.clone().convertLinearToSRGB().toArray().map(v => Math.round(v * 255)).concat(255)), 1, 1);
         bos.encoding = T.sRGBEncoding; bos.needsUpdate = true;
@@ -26,7 +31,7 @@
         yukle(ad, t => { t.wrapS = t.wrapT = T.RepeatWrapping; t.encoding = T.sRGBEncoding; t.anisotropy = Math.min(8, gl.capabilities.getMaxAnisotropy()); this.foto[ad].value = t; });
       }
       this.gok = this.yedekGok(); this.gokU = { value: this.gok };
-      yukle('gokyuzu', t => { t.encoding = T.sRGBEncoding; t.wrapS = T.RepeatWrapping; this.gok = this.gokU.value = t; degisti(); });
+      yukle('gokyuzu', t => { t.encoding = T.sRGBEncoding; t.wrapS = T.RepeatWrapping; this.gok = this.gokU.value = t; degisti(); }).then(() => { this.gokBitti = true; });
       this.yuklendi = Promise.all(isler);
     }
 
@@ -54,7 +59,7 @@
 
     // Yüzeyin dünyadaki yerine göre döşenen malzeme. Rengi parçanın kendi rengi verir, ayrıntıyı fotoğraf. su: bu yüksekliğin hemen üstü ıslak ve yosunlu
     yuzey(ad, opt, sat, su) {
-      const m = new T.MeshLambertMaterial(opt), ort = new T.Color(FOTO[ad][0]), pencere = !!(opt && opt.map), yol = ad === 'asfalt';
+      const siren = !!this.siren, m = new T.MeshLambertMaterial(opt), ort = new T.Color(FOTO[ad][0]), pencere = !!(opt && opt.map), yol = ad === 'asfalt';
       m.onBeforeCompile = s => {
         s.uniforms.uFoto = this.foto[ad]; s.uniforms.uOrt = { value: ort }; s.uniforms.uBoy = { value: 1 / FOTO[ad][1] }; s.uniforms.uSat = { value: sat === undefined ? 0.5 : sat }; if (pencere) s.uniforms.uGok = this.gokU;
         s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vYer; varying vec3 vYon;')
@@ -75,8 +80,14 @@
           'vec2 gu = vec2(atan(ya.z, ya.x) * RECIPROCAL_PI2 + 0.5, asin(clamp(normalize(ya).y, -1.0, 1.0)) * RECIPROCAL_PI + 0.5);\n' +
           '#if __VERSION__ >= 300\nvec3 gr = textureLod(uGok, gu, 2.0).rgb;\n#else\nvec3 gr = texture2D(uGok, gu).rgb;\n#endif\n' +
           'outgoingLight = mix(outgoingLight, gr * 0.92, camlik * (0.2 + 0.62 * kir * kir));\n#include <output_fragment>');
+        // Polis tepe lambası yola ve duvara vurur
+        if (siren) {
+          s.uniforms.uSirenYer = this.sirenYer; s.uniforms.uSirenRenk = this.sirenRenk;
+          s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 uSirenYer[3]; uniform vec3 uSirenRenk[3];')
+            .replace('#include <output_fragment>', 'for (int i = 0; i < 3; i++) { vec3 sf = uSirenYer[i].xyz - vYer; float sd = dot(sf, sf), sg = max(0.0, 1.0 - sd / 78000.0); outgoingLight += (diffuseColor.rgb + 0.04) * uSirenRenk[i] * (sg * sg * uSirenYer[i].w * (0.3 + 0.7 * max(0.0, dot(normalize(vYon), sf) / sqrt(sd + 1.0)))); }\n#include <output_fragment>');
+        }
       };
-      m.customProgramCacheKey = () => 'yuzey' + pencere + yol + su;
+      m.customProgramCacheKey = () => 'yuzey' + pencere + yol + su + siren;
       return m;
     }
 
@@ -88,11 +99,9 @@
 
     // Saydam yerlerin rengini de doldurur: uzakta küçülen resimde koyu kenar çizgisi oluşmaz
     doldur(c, renk, tekrar) {
-      const w = c.width, h = c.height, k = c.getContext('2d').getImageData(0, 0, w, h).data, d = new Uint8Array(w * h * 4);
-      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-        const i = (y * w + x) * 4, j = ((h - 1 - y) * w + x) * 4, a = k[i + 3], bos = a < 12;
-        d[j] = bos ? renk[0] : k[i]; d[j + 1] = bos ? renk[1] : k[i + 1]; d[j + 2] = bos ? renk[2] : k[i + 2]; d[j + 3] = a;
-      }
+      // Dört renk baytı tek sayı olarak taşınır (telefon işlemcileri küçük uçludur: saydamlık en üst bayt)
+      const w = c.width, h = c.height, k = new Uint32Array(c.getContext('2d').getImageData(0, 0, w, h).data.buffer), k2 = new Uint32Array(w * h), d = new Uint8Array(k2.buffer), r = renk[0] | renk[1] << 8 | renk[2] << 16;
+      for (let y = 0, i = 0; y < h; y++) for (let j = (h - 1 - y) * w, son = j + w; j < son; j++, i++) { const v = k[i], a = v >>> 24; k2[j] = a < 12 ? r | a << 24 : v; }
       const t = new T.DataTexture(d, w, h); t.encoding = T.sRGBEncoding; t.magFilter = T.LinearFilter; t.minFilter = T.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4;
       if (tekrar) t.wrapS = t.wrapT = T.RepeatWrapping;
       t.needsUpdate = true;
@@ -151,19 +160,29 @@
       return this.doldur(c, [96, 104, 112], true);
     }
 
-    // Zemin kat: vitrin, kapı, tente ve yazısız tabela. 4 dükkân yan yana
+    // Zemin kat: içi aydınlık sekiz dükkân yan yana, biri kapalı. Tabelalarda yalnız mesleğin adı yazar
     dukkan() {
-      const c = tuval(1024, 256), g = c.getContext('2d'), renk = ['#7d2f26', '#25483f', '#2c3c58', '#6b5636'];
-      for (let i = 0; i < 4; i++) {
+      const c = tuval(2048, 256), g = c.getContext('2d'), r = rastgele(19);
+      const D = [['FIRIN', '#a8431f', '#fff1d6', '#f0c98a'], ['ECZANE', '#e9ece9', '#b3202a', '#e4efe9'], ['KAHVE', '#33241b', '#f0d9ae', '#d9a866'], ['MANAV', '#2f6b3a', '#fdf6dc', '#eadfae'], ['BERBER', '#24508a', '#ffffff', '#dfe6ea'], ['KİTAP', '#6d2440', '#f6e3c4', '#e2c08e'], ['TERZİ', '#565b61', '#e6e2d8', ''], ['LOKANTA', '#c98a16', '#2a1a10', '#f2cf94']];
+      const MAL = ['#c0392b', '#e0a526', '#3f7f4c', '#2f6da3', '#e8e0cf', '#8a4b2a', '#d9713a', '#7a4d8f'];
+      D.forEach(([ad, zemin, yazi, ic], i) => {
         const x = i * 256;
-        g.fillStyle = '#4b4742'; g.fillRect(x, 0, 256, 256); g.fillStyle = '#5d5851'; g.fillRect(x, 226, 256, 30);
-        g.fillStyle = renk[i]; g.fillRect(x + 8, 8, 240, 42); g.fillStyle = 'rgba(255,255,255,.12)'; g.fillRect(x + 8, 8, 240, 5);
-        g.fillStyle = 'rgba(238,226,196,.75)'; g.fillRect(x + 60 + i * 8, 24, 120 - i * 12, 9);
-        const cam = (a, w) => { const f = g.createLinearGradient(x + a, 70, x + a + w * 0.6, 226); f.addColorStop(0, '#8ea3b4'); f.addColorStop(0.4, '#52626c'); f.addColorStop(0.75, i % 2 ? '#6b5c42' : '#3c4347'); f.addColorStop(1, '#1f2427'); g.fillStyle = '#25282b'; g.fillRect(x + a - 4, 66, w + 8, 160); g.fillStyle = f; g.fillRect(x + a, 70, w, 152); g.fillStyle = 'rgba(255,255,255,.12)'; g.beginPath(); g.moveTo(x + a + w * 0.3, 70); g.lineTo(x + a + w * 0.55, 70); g.lineTo(x + a + w * 0.2, 222); g.lineTo(x + a, 222); g.fill(); };
-        cam(14, 144); cam(180, 58); g.fillStyle = '#c9c1ae'; g.fillRect(x + 186, 140, 4, 34);
-        if (i % 2) for (let k = 0; k < 9; k++) { g.fillStyle = k % 2 ? '#e8e2d4' : renk[i]; g.fillRect(x + 8 + k * 26.7, 52, 26.7, 30); }
-        else { g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(x + 8, 50, 240, 14); }
-      }
+        g.fillStyle = '#5a554d'; g.fillRect(x, 0, 256, 256); g.fillStyle = '#6d675d'; g.fillRect(x, 0, 9, 256); g.fillRect(x + 247, 0, 9, 256); g.fillStyle = '#77716a'; g.fillRect(x, 230, 256, 26);
+        g.fillStyle = zemin; g.fillRect(x + 9, 12, 238, 48); g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(x + 9, 12, 238, 4); g.fillStyle = 'rgba(0,0,0,.4)'; g.fillRect(x + 9, 60, 238, 7);
+        g.save(); g.translate(x + 128, 37); g.scale(1, 1.55); g.fillStyle = yazi; g.font = '800 25px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(ad, 0, 1, 200); g.restore();
+        if (!ic) { for (let y = 70; y < 230; y += 9) { g.fillStyle = '#8d9296'; g.fillRect(x + 14, y, 228, 9); g.fillStyle = 'rgba(0,0,0,.28)'; g.fillRect(x + 14, y + 7, 228, 2); } g.fillStyle = '#4e5358'; g.fillRect(x + 112, 218, 32, 6); return; } // kepenk
+        const cam = (a, w, kapi) => {
+          const X = x + a, f = g.createLinearGradient(0, 72, 0, 226); f.addColorStop(0, ic); f.addColorStop(0.55, ic); f.addColorStop(1, '#6a4a30');
+          g.fillStyle = '#25282b'; g.fillRect(X - 5, 67, w + 10, 163); g.fillStyle = f; g.fillRect(X, 72, w, 154);
+          g.fillStyle = 'rgba(255,252,235,.95)'; for (let k = 14; k < w - 8; k += 34) g.fillRect(X + k, 78, 16, 5);
+          if (kapi) { g.fillStyle = 'rgba(40,34,28,.4)'; g.fillRect(X, 150, w, 76); g.fillStyle = '#e9e4d6'; g.fillRect(X + 6, 142, 5, 36); g.fillStyle = i % 2 ? '#3f9a55' : '#d9d2bf'; g.fillRect(X + w / 2 - 11, 98, 24, 15); return; }
+          for (let y = 104; y < 176; y += 26) { g.fillStyle = 'rgba(70,46,28,.75)'; g.fillRect(X, y + 18, w, 4); for (let k = 3; k < w - 8;) { const b = 5 + r() * 9, h = 7 + r() * 10; g.fillStyle = MAL[r() * 8 | 0]; g.globalAlpha = 0.85; g.fillRect(X + k, y + 18 - h, b, h); g.globalAlpha = 1; k += b + 2 + (r() < 0.15 ? 14 : 0); } }
+          g.fillStyle = 'rgba(58,38,26,.9)'; g.fillRect(X, 196, w, 30); for (let k = 5; k < w - 10; k += 13) { g.fillStyle = MAL[(k + i * 3) % 8]; g.beginPath(); g.ellipse(X + k + 5, 196, 6, 9, 0, Math.PI, 0); g.fill(); }
+          const k = X + w * (0.3 + r() * 0.4); g.fillStyle = 'rgba(36,30,30,.82)'; g.beginPath(); g.ellipse(k, 118, 7, 12, 0, 0, 7); g.fill(); g.beginPath(); g.ellipse(k, 170, 14, 42, 0, 0, 7); g.fill(); // tezgâhtaki kişi
+          g.fillStyle = 'rgba(255,255,255,.13)'; g.beginPath(); g.moveTo(X + w * 0.42, 72); g.lineTo(X + w * 0.66, 72); g.lineTo(X + w * 0.3, 226); g.lineTo(X + w * 0.06, 226); g.fill();
+        };
+        if (i % 3 === 1) { cam(16, 60, true); cam(92, 148); } else { cam(16, 148); cam(180, 60, true); }
+      });
       return this.hazir(c, true);
     }
 
@@ -176,11 +195,11 @@
       const say = 2300;
       for (let i = 0; i < say; i++) {
         const k = i / say, q = kume[r() * kume.length | 0], a = r() * 6.283, d = Math.sqrt(r()) * q[2], x = q[0] + Math.cos(a) * d, y = q[1] + Math.sin(a) * d * 0.86 - k * 7;
-        const ust = K.clamp01(0.5 - (y - q[1]) / q[2] * 0.42), l = 9 + k * 15 + ust * 13 + r() * 6;
-        g.fillStyle = 'hsl(' + (74 + r() * 24) + ',' + (27 + r() * 16) + '%,' + l + '%)';
+        const ust = K.clamp01(0.5 - (y - q[1]) / q[2] * 0.42), l = 17 + k * 17 + ust * 15 + r() * 8;
+        g.fillStyle = 'hsl(' + (72 + r() * 26) + ',' + (34 + r() * 16) + '%,' + l + '%)';
         g.save(); g.translate(x, y); g.rotate(r() * 6.283); g.beginPath(); g.moveTo(-9, 0); g.quadraticCurveTo(0, -5.4 - r() * 1.6, 10, 0); g.quadraticCurveTo(0, 5.4, -9, 0); g.fill(); g.restore();
       }
-      return this.doldur(c, [58, 70, 34]);
+      return this.doldur(c, [84, 100, 46]);
     }
 
     // Yumuşak kenarlı temas gölgesi
@@ -189,6 +208,13 @@
       // Gövdenin altı koyu, kenarı yumuşak; dört tekerleğin bastığı yer en koyu
       g.shadowBlur = 9; g.shadowColor = '#000'; g.shadowOffsetX = 200; g.fillRect(-181, 17, 90, 30); g.fillRect(-177, 19, 82, 26);
       g.shadowBlur = 4; for (const x of [32, 87]) for (const y of [14, 41]) g.fillRect(x - 200, y, 11, 9);
+      return new T.CanvasTexture(c);
+    }
+
+    // Lamba halesi: ortası parlak, kenarı tam karanlık
+    hale() {
+      const c = tuval(64), g = c.getContext('2d'), f = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+      f.addColorStop(0, '#fff'); f.addColorStop(0.12, '#c8c8c8'); f.addColorStop(0.4, '#3c3c3c'); f.addColorStop(1, '#000'); g.fillStyle = f; g.fillRect(0, 0, 64, 64);
       return new T.CanvasTexture(c);
     }
 
@@ -228,15 +254,15 @@
   }
 
   // Ağaç tepesi: beş öbek, her biri dışa bakan yaprak kartlarından. Işık yönü kartın değil öbeğin yönüdür; içi ve altı koyu
-  K.agacTepesi = function () {
+  K.agacTepesi = function (uzak) {
     const r = rastgele(17), pos = [], nor = [], uv = [], ren = [], ix = [], V = (x, y, z) => new T.Vector3(x, y, z);
     const obek = [[0, 0.3, 0, 0.44, 9], [0.36, 0.02, 0.12, 0.36, 7], [-0.3, 0.05, 0.26, 0.37, 7], [-0.1, -0.02, -0.37, 0.36, 7], [0.18, -0.2, -0.12, 0.34, 5]];
-    for (const [ox, oy, oz, or, say] of obek) for (let i = 0; i < say; i++) {
-      const y = 1 - 1.7 * (i + 0.5) / say, a = i * 2.39996 + ox * 9, k = Math.sqrt(Math.max(0, 1 - y * y)), m = V(Math.cos(a) * k, y, Math.sin(a) * k), boy = or * (1.75 + r() * 0.4);
+    for (const [ox, oy, oz, or, adet] of obek) for (let i = 0, say = uzak ? Math.ceil(adet * 0.4) : adet; i < say; i++) {
+      const y = 1 - 1.7 * (i + 0.5) / say, a = i * 2.39996 + ox * 9, k = Math.sqrt(Math.max(0, 1 - y * y)), m = V(Math.cos(a) * k, y, Math.sin(a) * k), boy = or * (1.75 + r() * 0.4) * (uzak ? 1.18 : 1);
       const g = new T.PlaneGeometry(boy, boy).rotateZ(r() * 6.283).applyMatrix4(new T.Matrix4().lookAt(V(0, 0, 0), m.clone().negate().add(V(r() - 0.5, r() - 0.5, r() - 0.5)), V(0, 1, 0.01))).translate(ox + m.x * or * 0.5, oy + m.y * or * 0.5, oz + m.z * or * 0.5);
       const o = pos.length / 3, p = g.attributes.position, u = g.attributes.uv;
       for (let q = 0; q < 4; q++) {
-        const P = V(p.getX(q), p.getY(q), p.getZ(q)), n = P.clone().add(V(0, 0.2, 0)).normalize().lerp(P.clone().sub(V(ox, oy, oz)).normalize(), 0.45).normalize(), t = 0.5 + 0.5 * K.clamp01(P.length() * 0.9 + P.y * 0.7);
+        const P = V(p.getX(q), p.getY(q), p.getZ(q)), n = P.clone().add(V(0, 0.2, 0)).normalize().lerp(P.clone().sub(V(ox, oy, oz)).normalize(), 0.45).normalize(), t = 0.66 + 0.34 * K.clamp01(P.length() * 0.9 + P.y * 0.7);
         pos.push(P.x, P.y, P.z); nor.push(n.x, n.y, n.z); uv.push(u.getX(q), u.getY(q)); ren.push(t, t, t);
       }
       ix.push(o, o + 2, o + 1, o + 2, o + 3, o + 1);

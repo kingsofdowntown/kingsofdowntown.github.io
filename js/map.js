@@ -77,8 +77,46 @@
     for (let j = 0; j <= C.BLOCKS; j++) for (let i = 0; i <= C.BLOCKS; i++) {
       map.crossings.push({ x: i * pitch + C.ROAD / 2, y: j * pitch + C.ROAD / 2 });
     }
+    parkEt(map, rng(seed ^ 0x2f6e2b1));
     return map;
   }
+
+  // Park etmiş arabalar, duraklar ve yol onarımı. Kavşağın ağzı hep boştur
+  function parkEt(map, r) {
+    const P = map.pitch, Y = C.ROAD, N = C.BLOCKS, tip = () => { const t = r(); return t < 0.36 ? 0 : t < 0.62 ? 1 : t < 0.86 ? 2 : 3; };
+    map.arac = []; map.durak = []; map.onarim = []; map.kova = Array.from({ length: (N + 1) * (N + 1) }, () => []);
+    const koy = (x, y, a, z) => map.arac.push({ x, y, a, tip: tip(), renk: Math.floor(r() * 12), z });
+    const bos = [];
+    for (let dik = 0; dik < 2; dik++) for (let i = 0; i <= N; i++) for (let j = 0; j < N; j++) for (const s of [-1, 1]) {
+      if (i === 0 && s < 0 || i === N && s > 0) continue; // sınır duvarının dibi boş kalır
+      const orta = i * P + Y / 2, bas = Y + j * P;
+      // u: yolun ortasından uzaklık, v: sokak boyunca. Araba kendi şeridinin yönüne bakar
+      const yer = (u, v) => dik ? { x: orta + s * u, y: bas + v, a: -s * Math.PI / 2 } : { x: bas + v, y: orta + s * u, a: s > 0 ? 0 : Math.PI };
+      if (map.ad === 'Meydan' && i === N / 2 && (j === N / 2 - 1 || j === N / 2)) continue; // meydanın içinden geçen yol
+      const p = r();
+      if (p < 0.1) { map.durak.push(yer(Y / 2 + 18, C.BLOCK / 2 - 80)); continue; }
+      if (p < 0.26) { bos.push(yer(Y / 4 + 6, C.BLOCK / 2 + (r() - 0.5) * 240)); continue; }
+      const dolu = 0.2 + r() * 0.5;
+      for (let v = 124; v < C.BLOCK - 118; v += 59) if (r() < dolu) { const q = yer(82 + (r() - 0.5) * 3, v + (r() - 0.5) * 6); koy(q.x, q.y, q.a + (r() - 0.5) * 0.05, 0); }
+    }
+    for (let k = 0; k < 7 && bos.length; k++) map.onarim.push(bos.splice(Math.floor(r() * bos.length), 1)[0]);
+    // Otopark: ortası giriş için açık
+    for (const b of map.blocks) if (b.type === 'otopark') for (const v of [-300, -190, 190, 300]) for (let k = 0; k < 22; k++) {
+      if (k > 7 && k < 14 || r() > 0.42) continue;
+      koy(b.x + C.BLOCK / 2 - 294 + k * 28, b.y + C.BLOCK / 2 + v, (r() < 0.5 ? 1 : -1) * Math.PI / 2, 2);
+    }
+    map.arac.forEach((q, i) => { const k = Math.floor(q.y / P) * (N + 1) + Math.floor(q.x / P); map.kova[k].push(i); });
+  }
+
+  // (x, y) çevresindeki park etmiş arabalar: yalnız yakındaki kareler gezilir
+  K.parkYakin = function (map, x, y, uzak, is) {
+    if (!map.arac) return;
+    const P = map.pitch, N = C.BLOCKS, bul = v => Math.max(0, Math.min(N, Math.floor(v / P)));
+    const x1 = bul(x + uzak), y1 = bul(y + uzak);
+    for (let j = bul(y - uzak); j <= y1; j++) for (let i = bul(x - uzak); i <= x1; i++) for (const n of map.kova[j * (N + 1) + i]) {
+      const q = map.arac[n], u = q.x - x, w = q.y - y; if (u < uzak && u > -uzak && w < uzak && w > -uzak) is(q);
+    }
+  };
 
   // Yumuşak zemin: park çimi ve kumsal
   K.yumusak = function (map, x, y) {
@@ -91,14 +129,14 @@
 
   // ---------- Pist (Parkur ve Yüz Yüze) ----------
   // Ölçü: 10 birim 1 metre. Pist, havada kıvrılan bir şerittir; yükselir, alçalır, virajda içe yatar.
-  // Parkurun altı karakteri: her biri kendi parçalarını karıştırıp uç uca ekler
+  // Parkurun altı karakteri: her biri kendi parçalarını karıştırıp uç uca ekler, hep kendi finaliyle (son) biter
   const PISTLER = [
-    { ad: 'Klasik', torba: ['slalom', 'atla', 'tunel', 'kivrim', 'toplar', 'tepe', 'dar', 'atla', 'zikzak'] },
-    { ad: 'Büyük Atlayış', torba: ['buyuk', 'tunel', 'atla', 'spiral', 'buyuk', 'tepe', 'atla', 'buyuk'] },
-    { ad: 'Kıvrım', torba: ['kivrim', 'spiral', 'zikzak', 'tepe', 'kivrim', 'dar', 'spiral'] },
-    { ad: 'Çatal', torba: ['catal', 'atla', 'tunel', 'catal', 'kivrim', 'toplar', 'catal', 'tepe'] },
-    { ad: 'Boru Hattı', torba: ['boru', 'atla', 'duvar', 'boru', 'tunel', 'zikzak', 'boru'] },
-    { ad: 'Kule', torba: ['kule', 'atla', 'duvar', 'kule'] }
+    { ad: 'Klasik', torba: ['slalom', 'atla', 'tunel', 'kivrim', 'toplar', 'tepe', 'dar'], son: 'ikili' },
+    { ad: 'Büyük Atlayış', torba: ['buyuk', 'tunel', 'ucurum', 'spiral', 'buyuk', 'atla'], son: 'dev' },
+    { ad: 'Kıvrım', torba: ['kivrim', 'spiral', 'zikzak', 'duvar', 'dar'], son: 'savur' },
+    { ad: 'Çatal', torba: ['catal', 'atla', 'tunel', 'catal', 'kivrim', 'toplar', 'tepe'], son: 'yolayrimi' },
+    { ad: 'Boru Hattı', torba: ['boru', 'atla', 'duvar', 'boru', 'zikzak', 'bantlar'], son: 'namlu' },
+    { ad: 'Kule', torba: ['kule', 'atla', 'duvar', 'toplar'], son: 'dalis' }
   ];
 
   // Kendine değen düzen atılır, aynı tohumun bir sonraki denemesi kurulur: her telefonda aynı sonuç
@@ -127,7 +165,7 @@
   // Merkezi hiçbir parçanın üstünde olmayan araba denize düşer; kenarlardaki bariyer buna izin vermez.
   function kurPist(mode, seed, deneme) {
     const r = rng(seed + deneme * 7919), f2f = mode === 'yuzyuze', tip = PISTLER[(seed >>> 3) % PISTLER.length], GEN = f2f ? 250 : 200;
-    const map = { kind: 'pist', mode, seed, caps: [], bosluk: [], ramps: [], pads: [], circles: [], rects: [], cps: [], routes: [], line: [], forks: [], kemer: [], ad: f2f ? '' : tip.ad, renk: (seed >>> 5) % 4 };
+    const map = { kind: 'pist', mode, seed, caps: [], bosluk: [], ramps: [], pads: [], circles: [], rects: [], cps: [], routes: [], line: [], forks: [], kemer: [], kuleler: [], ad: f2f ? '' : tip.ad, renk: (seed >>> 5) % 4 };
     const ayna = r() < 0.5 ? -1 : 1, g = { x: 0, y: 0, a: 0, h: 60 + r() * 60, w: GEN, k: 0, s: 0 };
     const yumusat = t => t * t * (3 - 2 * t);
     map.line.push({ x: 0, y: 0 });
@@ -156,7 +194,7 @@
         (o.bos ? map.bosluk : map.caps).push(q);
         g.x = x; g.y = y; w = nw;
         if (o.halka && i % 2 === 0 && cuk(t) > o.cukur * 0.98) map.kemer.push({ x, y, a: a0 + d * i, k: g.k, boru: true });
-        map.line.push({ x, y });
+        map.line.push(q.b2 ? { x, y, b: Math.abs(q.b2) } : { x, y }); // b: yatıklık, bot hızını buna göre seçer
       }
       g.a = a0 + don; g.w = w1; g.h = h0 + dh; g.s += L;
       // Bu parçanın başından s ileride, o yanda bir yer (düz parçalar için)
@@ -168,27 +206,33 @@
     // Yükseklik sınırda kalsın
     const inis = (az, cok) => { const d = (az + r() * (cok - az)) * (r() < 0.5 ? -1 : 1); return g.h + d < 40 || g.h + d > 460 ? -d : d; };
     const yon = () => r() < 0.5 ? -1 : 1;
-    // Rampa her arabaya boşluğu geçirecek hızı verir; konma yeri geniştir
-    function atla(v, vz, konma, en) {
-      const T = 2 * vz / C.GRAVITY, L = v * T * 0.84;
+    // Rampa her arabaya boşluğu geçirecek hızı verir; konma yeri geniştir. dus: inişin ne kadar aşağıda olduğu, bit: inişten sonraki genişlik
+    function atla(v, vz, konma, en, dus, bit) {
+      const d = Math.min(g.h - 30, dus || 10 + r() * 30), T = (vz + Math.sqrt(vz * vz + 2 * C.GRAVITY * d)) / C.GRAVITY, L = v * T * 0.84, vv = (v + 545) / 2;
       map.ramps.push({ x: g.x - Math.cos(g.a) * 34, y: g.y - Math.sin(g.a) * 34, a: g.a, hl: 34, hw: g.w / 2 + 30, en: g.w, v, jump: vz, k: g.k });
-      uzat(L, 0, { bos: true, dh: -Math.min(g.h - 30, 10 + r() * 30) });
+      // Uzun uçuşta havada asılı halkalar: arabanın çizeceği yayın üstünde
+      if (L > 950) for (const s of [0.2, 0.5, 0.8]) { const u = L * s, t = (u + 34) / vv; map.kemer.push({ x: g.x + Math.cos(g.a) * u, y: g.y + Math.sin(g.a) * u, a: g.a, k: g.k, yuk: g.h + vz * t - C.GRAVITY * t * t / 2 + 14 }); }
+      uzat(L, 0, { bos: true, dh: -d });
       g.w = en; nokta(false, en / 2 + 130);
-      duz(konma, { w: GEN });
+      const at = duz(konma * 0.45); duz(konma * 0.55, { w: bit || GEN });
+      return at; // indiği yer geniş kalır, sonra daralır
     }
     // Kendi üstünden geçen çeyrek turlar; yokuş aralarda kesilmez
     function helezon(s, d, n) {
       const e = d / n / (Math.PI / 2 * 620);
+      if (n > 3) map.kuleler.push({ x: g.x - Math.sin(g.a) * 620 * s, y: g.y + Math.cos(g.a) * 620 * s, h: Math.max(g.h, g.h + d) + 150 });
       for (let i = 0; i < n; i++) { nokta(); viraj(90 * s, 620, { dh: d / n, yat: 0.28, e0: i ? e : 0, e1: i < n - 1 ? e : 0, yb: i > 0, ys: i < n - 1 }); }
       nokta();
     }
+    // İnişten sonra yatık son viraj: sıra burada bir kez daha değişir
+    const sonviraj = () => { nokta(); viraj(80 * yon(), 740, { yat: 0.42 }); };
     const PARCA = {
       slalom() { const L = 1300, at = duz(L, { w: 230 }); for (let i = 0; i < 4; i++) map.circles.push({ tip: 'direk', ...at(230 + i * 280, i % 2 ? 52 : -52), r: 20, amp: 0 }); duz(160, { w: GEN }); },
       toplar() { duz(150, { w: 250 }); const at = duz(1000); for (const [i, s] of [250, 720].entries()) { const q = at(s, 0); map.circles.push({ tip: 'top', ...q, r: 30, amp: 72, ax: -Math.sin(q.a), ay: Math.cos(q.a), hiz: 1 + r() * 0.4, faz: i * 2.1 + r() }); } duz(150, { w: GEN }); },
       tunel() { const at = duz(1500, { dh: inis(20, 70) }); if (!f2f) { turbo(at(260, 0)); turbo(at(900, 0)); } for (let s = 130; s < 1480; s += 150) map.kemer.push(at(s, 0)); },
       dar() { duz(260, { w: f2f ? 190 : 120 }); duz(650); duz(260, { w: GEN }); },
       tepe() { const d = 85 + r() * 50, s = g.h + d > 480 ? -1 : 1; duz(1200, { dh: d * s }); nokta(); duz(200); nokta(); duz(1200, { dh: -d * s }); },
-      kivrim() { const s = yon(); viraj(52 * s, 760, { dh: inis(8, 30) }); nokta(); viraj(-104 * s, 760); nokta(); viraj(52 * s, 760, { dh: inis(8, 30) }); },
+      kivrim() { const s = yon(), yat = f2f ? 0.24 : 0.36; viraj(52 * s, 760, { yat, dh: inis(8, 30) }); nokta(); viraj(-104 * s, 760, { yat }); nokta(); viraj(52 * s, 760, { yat, dh: inis(8, 30) }); },
       zikzak() { const s = yon(); viraj(38 * s, 560, { yat: 0.1 }); viraj(-76 * s, 560, { yat: 0.1 }); nokta(); viraj(76 * s, 560, { yat: 0.1 }); viraj(-38 * s, 560, { yat: 0.1 }); },
       // Kendi üstünden geçen tam tur: yükselir ya da alçalır
       spiral() { const s = yon(), d = g.h > 230 ? -200 : 200; duz(200); helezon(s, d, 4); duz(300); },
@@ -199,18 +243,27 @@
         duz(800, { cukur: 0.004, halka: true, cb: true, w: GEN });
       },
       // Duvar viraj: çok yatık olduğu için hız kesmeden dönülür
-      duvar() { const s = yon(), o = { yat: 0.6 }; viraj(64 * s, 820, o); nokta(); viraj(-128 * s, 820, o); nokta(); viraj(64 * s, 820, o); },
-      // Kule: dönerek göğe çıkar, sonra uzun bir dalışla denize iner
-      kule() {
-        const s = yon(), tur = g.h < 190 ? 2 : g.h < 390 ? 1 : 0; duz(200);
-        if (tur) helezon(s, tur * 200, tur * 4);
-        duz(300); nokta(); duz(1700, { dh: 60 + r() * 30 - g.h }); nokta(); duz(650);
+      duvar() { const s = yon(), o = { yat: 0.54 }; viraj(58 * s, 820, o); nokta(); viraj(-116 * s, 820, o); nokta(); viraj(58 * s, 820, o); },
+      // Kule: dönerek göğe çıkar, tepedeki uçurumdan aşağıdaki yola atlar
+      kule() { duz(200); helezon(yon(), g.h < 150 ? 300 : 200, 4); nokta(); PARCA.ucurum(); },
+      atla() { duz(700); atla(C.V_RAMP, C.JUMP, 800, 540); },
+      buyuk() { const at = duz(1000, { dh: Math.max(0, 150 - g.h), w: 180 }); turbo(at(480, 0)); turbo(atla(C.V_BIG, C.JUMP_BIG, 1050, 860)(640, 90 * yon())); },
+      ucurum() { const d = Math.max(0, 210 - g.h), at = duz(Math.max(650, Math.sqrt(4500 * d)), { dh: d }); turbo(at(330, 0)); turbo(atla(C.V_RAMP, C.JUMP, 1050, 760, Math.min(210, g.h - 70))(640, 90 * yon())); },
+      // Hızlandırıcılar bir sağda bir solda: hepsini toplayan öne geçer
+      bantlar() { const s = yon(), at = duz(1500, { w: 250 }); [260, 700, 1140].forEach((u, i) => turbo(at(u, i % 2 ? 78 * s : -78 * s))); duz(150, { w: GEN }); },
+      // Finaller: art arda iki rampa, dev uçuş, yatık S ve rampa, son yol ayrımı, borudan fırlama, kuleden dalış
+      ikili() { const at = duz(700); turbo(at(330, 0)); atla(C.V_RAMP, C.JUMP, 1600, 640, 0, 240); atla(520, 150, 1100, 860); sonviraj(); },
+      dev() { const at = duz(1250, { dh: Math.max(0, 260 - g.h), w: 180 }); turbo(at(500, 0)); turbo(at(850, 0)); atla(570, 225, 1250, 1000, 90); },
+      savur() { const s = yon(); viraj(80 * s, 880, { yat: 0.55, dh: inis(10, 40) }); nokta(); viraj(-80 * s, 880, { yat: 0.55, dh: inis(10, 40) }); nokta(); turbo(duz(600)(250, 0)); atla(520, 150, 1050, 800); },
+      yolayrimi() { PARCA.catal(); nokta(); turbo(duz(600)(250, 0)); atla(500, 140, 1050, 800); },
+      namlu() { const at = duz(1350, { cukur: 0.004, halka: true, dh: Math.max(0, 130 - g.h) }); turbo(at(420, 0)); turbo(at(850, 0)); atla(550, 175, 1150, 860); },
+      dalis() {
+        duz(200); helezon(yon(), g.h < 190 ? 300 : g.h < 290 ? 200 : 120, 4); nokta(true);
+        const at = duz(1700, { dh: 130 - g.h }); turbo(at(1350, 0)); nokta(); turbo(duz(350)(120, 0)); atla(570, 205, 1200, 960, 70); sonviraj();
       },
-      atla() { duz(750); atla(C.V_RAMP, C.JUMP, 800, 540); },
-      buyuk() { const at = duz(1150, { dh: Math.max(0, 150 - g.h), w: 180 }); turbo(at(560, 0)); atla(C.V_BIG, C.JUMP_BIG, 1200, 760); },
       // Bir kol dar, kısa ve direkli; öteki geniş ve güvenli. Ortası boşluk
       catal() {
-        const L = 1700, s = yon(), b = { x: g.x, y: g.y, a: g.a }, h = g.h, cik = r() < 0.5 ? 26 : -26;
+        const L = 1800, s = yon(), b = { x: g.x, y: g.y, a: g.a }, h = g.h, cik = r() < 0.5 ? 26 : -26;
         const at = (u, o) => ({ x: b.x + Math.cos(b.a) * u - Math.sin(b.a) * o, y: b.y + Math.sin(b.a) * u + Math.cos(b.a) * o });
         const kol = (o, w, dh) => {
           const pts = []; for (let i = 0; i <= 16; i++) { const t = i / 16, e = yumusat(clamp01(Math.min(t, 1 - t) * 2.6)), y = yumusat(clamp01((Math.min(t, 1 - t) - 0.2) / 0.3)); pts.push(Object.assign(at(L * t, o * e), { w: GEN + (w - GEN) * e, h: h + dh * y })); }
@@ -218,7 +271,8 @@
           for (let i = 1; i < pts.length; i++) { const p = pts[i - 1], q = pts[i]; map.caps.push({ x1: p.x, y1: p.y, x2: q.x, y2: q.y, w: (p.w + q.w) / 2, w1: p.w, w2: q.w, h1: p.h, h2: q.h, m1: e(i - 1), m2: e(i), b1: 0, b2: 0, n1: 0, n2: 0, k: g.k, kol: w, s: g.s + L * (i - 0.5) / 16 }); }
           return pts.slice(1, -1).map(p => ({ x: p.x, y: p.y }));
         };
-        const guvenli = kol(270 * s, 190, 0), hizli = kol(-120 * s, 126, cik);
+        const guvenli = kol(320 * s, 190, 0), hizli = kol(-120 * s, 126, cik);
+        turbo({ ...at(L * 0.42, -120 * s), a: b.a, k: g.k }); turbo({ ...at(L * 0.66, -108 * s), a: b.a, k: g.k }); // dar kolun ödülü
         map.circles.push({ tip: 'direk', ...at(L / 2, (-120 - 38) * s), a: b.a, k: g.k, r: 14, amp: 0, hizli: true });
         map.forks.push({ cp: g.k, from: map.line.length, n: guvenli.length, quick: hizli, w: 126 });
         map.line.push(...guvenli, at(L, 0)); Object.assign(g, at(L, 0)); g.s += L;
@@ -229,19 +283,26 @@
     const torba = (f2f ? ['slalom', 'kivrim', 'toplar', 'tepe', 'dar', 'tunel', 'zikzak'] : tip.torba).slice();
     for (let i = torba.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [torba[i], torba[j]] = [torba[j], torba[i]]; }
     if (f2f) torba.length = 3;
-    nokta(true); duz(f2f ? 500 : 650, { w: GEN });
+    // Düşme yalnız atlayışta olur: iki ara kayıt, atlayışların hemen önüne gelecek biçimde seçilir. Üçüncüsü finaldedir
+    const RISK = ['atla', 'buyuk', 'ucurum', 'kule'], kayitlar = []; let enAz = 1e9;
+    for (let i = 1; i < torba.length; i++) for (let j = i + 1; j < torba.length; j++) {
+      const geri = torba.reduce((t, ad, k) => { const u = k - (k >= j ? j : k >= i ? i : 0); return t + (RISK.includes(ad) ? u * u : 0); }, 0) + Math.abs(i - torba.length / 3) * 0.1 + Math.abs(j - torba.length * 2 / 3) * 0.1;
+      if (geri < enAz) { enAz = geri; kayitlar[0] = i; kayitlar[1] = j; }
+    }
+    nokta(true); duz(f2f ? 500 : 620, { w: GEN });
     let bakis = 0; // -1, 0, 1: gidiş yönü (90 derecelik adım)
     torba.forEach((ad, i) => {
-      const kayit = f2f ? i === 1 : i && i % 3 === 0;
-      nokta(kayit);
+      nokta(f2f ? i === 1 : kayitlar.includes(i));
       PARCA[ad]();
       nokta(); duz(90);
       const once = bakis;
       bakis = once === 0 ? (i === 0 ? ayna : yon()) : r() < 0.45 ? 0 : -once;
-      nokta(); viraj((bakis - once) * 90, Math.abs(bakis - once) === 2 ? 660 : 560 + r() * 140, { dh: inis(0, 35) });
+      const don = (bakis - once) * 90, ters = Math.abs(don) === 180, hizli = !f2f && (ters || r() < 0.5); // hizli: geniş ve yatık, gaz kesmeden dönülür
+      nokta(); viraj(don, f2f ? (ters ? 660 : 560 + r() * 140) : ters ? 760 : hizli ? 860 : 640 + r() * 100, { yat: f2f ? 0.24 : hizli ? 0.5 : 0.32, dh: inis(0, 35) });
       nokta(); duz(130);
     });
-    nokta(); duz(f2f ? 500 : 600); nokta(true);
+    if (f2f) { nokta(); duz(500); } else { nokta(tip.son !== 'dalis'); PARCA[tip.son](); nokta(); turbo(duz(900, { w: 240 })(230, 76 * yon())); } // son hızlandırıcı tek yanda: kapan geçer
+    nokta(true);
 
     return map;
   }
@@ -260,6 +321,8 @@
     });
     map.dilim = dilim(map.caps); map.zemin = dilim(map.caps.concat(map.bosluk));
     for (const q of [...map.circles, ...map.ramps, ...map.pads, ...map.kemer]) q.h = K.yer(map, q.x, q.y, q.k).h;
+    // Helezonun ortasındaki kule, içinden yol geçiyorsa kurulmaz
+    map.kuleler = map.kuleler.filter(q => map.caps.concat(map.bosluk).every(c => { const dx = c.x2 - c.x1, dy = c.y2 - c.y1, t = clamp01(((q.x - c.x1) * dx + (q.y - c.y1) * dy) / (dx * dx + dy * dy || 1)); return Math.sqrt((c.x1 + dx * t - q.x) ** 2 + (c.y1 + dy * t - q.y) ** 2) > c.w / 2 + 160; }));
     for (const q of map.cps) q.h = K.yer(map, q.x, q.y, Math.min(map.cps.indexOf(q), n - 2)).h;
 
     // Takım rotaları: hangi noktadan hangi yöne bakarak geçilecek

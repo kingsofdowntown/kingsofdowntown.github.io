@@ -24,7 +24,6 @@
     for (const v of buf) out.push(C.CODE_ALPHABET[v % n]);
     return out.join('');
   };
-  K.cleanCode = s => String(s || '').toUpperCase().split('').filter(c => C.CODE_ALPHABET.includes(c)).join('').slice(0, C.CODE_LEN);
 
   // Sekme arka plandayken tarayıcı zamanlayıcıları yavaşlatır; worker'daki yavaşlamaz.
   function makeTicker(fn) {

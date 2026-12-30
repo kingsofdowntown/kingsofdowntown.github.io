@@ -59,13 +59,14 @@
   const yer = (c, x, y) => (c.yh || 0) + (c.gx || 0) * (x - c.x) + (c.gy || 0) * (y - c.y);
 
   K.Effects = class {
-    constructor(scene) {
+    constructor(scene, hale) {
       const q = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)');
       this.calm = !!(q && q.matches);
       this.trailMesh = quads(TRAILS);
       this.bitMesh = quads(BITS);
       this.smokeMesh = quads(SMOKE, { map: dumanDoku() });
-      scene.add(this.trailMesh, this.bitMesh, this.smokeMesh);
+      this.haleMesh = quads(48, { map: hale, blending: T.AdditiveBlending, fog: false });
+      scene.add(this.trailMesh, this.bitMesh, this.smokeMesh, this.haleMesh);
       this.clear();
     }
 
@@ -74,7 +75,7 @@
       this.smoke = []; this.bits = []; this.trails = [];
       this.shake = this.zoom = this.t = 0;
       this.party = false;
-      for (const m of [this.trailMesh, this.bitMesh, this.smokeMesh]) if (m) m.visible = false;
+      for (const m of [this.trailMesh, this.bitMesh, this.smokeMesh, this.haleMesh]) if (m) m.visible = false;
     }
 
     puff(x, y, c, power, toz) {
@@ -82,13 +83,13 @@
       this.smoke.push({ x: x + rnd(-3, 3), y: y + rnd(-3, 3), z: 3 + yer(c, x, y), vx: c.vx * 0.18 + rnd(-14, 14), vy: c.vy * 0.18 + rnd(-14, 14), age: 0, life: rnd(0.7, 1.3), boy: rnd(0.8, 1.35), c: toz || BEYAZ, a: 0.62 * power, turn: rnd(0, 6.3) });
     }
 
-    burst(kind, x, y, z, n, vx, vy, h) {
+    burst(kind, x, y, z, n, vx, vy, h, buyuk) {
       h = h || 0;
       const [spread, up, life, size] = { spark: [150, 150, 0.45, 2.3], water: [90, 230, 0.8, 6], party: [150, 260, 2.2, 5] }[kind];
       const colors = { spark: [[1, 0.85, 0.45], [1, 0.6, 0.2]], water: [[0.75, 0.93, 0.95], [0.55, 0.82, 0.88]], party: [[1, 0.76, 0.1], [0.36, 0.76, 1], [1, 0.3, 0.24], [0.5, 0.85, 0.4]] }[kind];
       for (let i = 0; i < n; i++) {
         if (this.bits.length >= BITS) this.bits.shift();
-        this.bits.push({ x, y, z: z + h, vx: vx + rnd(-spread, spread), vy: vy + rnd(-spread, spread), vz: rnd(up * 0.3, up), g: kind === 'party' ? 170 : 520, floor: kind === 'spark' ? h + 1 : h - 75, age: 0, life: life * rnd(0.6, 1), size: size * rnd(0.7, 1.2), c: colors[i % colors.length] });
+        this.bits.push({ x, y, z: z + h, vx: vx + rnd(-spread, spread), vy: vy + rnd(-spread, spread), vz: rnd(up * 0.3, up), g: kind === 'party' ? 170 : 520, floor: kind === 'spark' ? h + 1 : h - 75, age: 0, life: life * rnd(0.6, 1), size: size * (buyuk || 1) * rnd(0.7, 1.2), c: colors[i % colors.length] });
       }
     }
 
@@ -115,8 +116,11 @@
       const hx = c.vx - o.vx, hy = c.vy - o.vy, blow = Math.hypot(hx, hy);
       if (c.hit > 0 && blow > 45 && this.t - now.sparkAt > 0.12) {
         now.sparkAt = this.t;
-        if (near) this.burst('spark', c.x - hx / blow * 16, c.y - hy / blow * 16, c.z + 7, K.clamp(Math.round(blow / 16), 4, 14), c.vx * 0.4, c.vy * 0.4, c.yh);
-        if (mine) this.shake = Math.max(this.shake, K.clamp(blow / 320, 0.15, 1));
+        // Sumoda oyun çarpışmadır, kamera da uzaktır: darbe büyüdükçe kıvılcım, toz ve sarsıntı belirgin artar
+        const sumo = !!this.map && this.map.kind === 'sumo', x = c.x - hx / blow * 16, y = c.y - hy / blow * 16;
+        if (near) this.burst('spark', x, y, c.z + 7, sumo ? K.clamp(Math.round(blow / 7), 5, 26) : K.clamp(Math.round(blow / 16), 4, 14), c.vx * 0.4, c.vy * 0.4, c.yh, sumo ? 1.7 : 1);
+        if (sumo && near && blow > 75 && this.smokeMesh) for (let i = 0; i < Math.min(6, blow / 28); i++) this.puff(x + rnd(-8, 8), y + rnd(-8, 8), c, K.clamp(blow / 170, 0.4, 1));
+        if (mine) this.shake = Math.max(this.shake, sumo ? K.clamp(blow / 105, 0.25, 1.7) : K.clamp(blow / 320, 0.15, 1));
       }
       if (mine && o.vz < -60 && c.z <= 0 && o.z > 0) this.shake = Math.max(this.shake, K.clamp(-o.vz / 380, 0.2, 0.7));
       if (c.done && !o.done && !this.party) { this.party = true; this.burst('party', c.x, c.y, 30, 70, c.vx * 0.5, c.vy * 0.5, c.yh); }
@@ -153,7 +157,7 @@
 
     update(v, meId, cam, dt) {
       dt = K.clamp(dt || 0, 0.001, 0.1);
-      this.t += dt; this.map = v.map;
+      this.t += dt; this.map = v.map; this.v = v;
       if (this.round !== v.round) { this.round = v.round; this.party = false; }
       for (const c of v.cars) this.watch(c, meId, cam.position, dt);
       for (const id of [...this.cars.keys()]) if (!v.cars.some(c => c.id === id)) this.cars.delete(id);
@@ -178,6 +182,22 @@
       }
     }
 
+    // Tepe lambası ve fren lambası parıltısı. Hırsızın hiçbir ışığı parlamaz: yeri belli olmasın
+    haleler(cam, face) {
+      const v = this.v; let n = 0;
+      if (!v || v.mode !== 'kovalama') return 0;
+      const koy = (x, y, z, b, c, a) => { if (a > 0.02 && n < 48) put(this.haleMesh, n++, face(x, z, y, b, b, 0), c, a); };
+      for (const c of v.cars) {
+        if (c.id === v.runnerId || c.out || v.tek && c.id !== v.tek) continue;
+        const d = Math.hypot(c.x - cam.position.x, c.y - cam.position.z), cos = Math.cos(c.a), sin = Math.sin(c.a), t = v.siren || 0, h = c.z + (c.yh || 0);
+        if (d > 4500) continue;
+        const b = K.clamp(d * 0.026, 11, 62), guc = d < 200 ? 0.55 : 0.95;
+        koy(c.x - cos * 3 + sin * 4, c.y - sin * 3 - cos * 4, h + 21, b, [1, 0.16, 0.1], guc * Math.max(0, t)); koy(c.x - cos * 3 - sin * 4, c.y - sin * 3 + cos * 4, h + 21, b, [0.2, 0.42, 1], guc * Math.max(0, -t));
+        if (c.frenli && d < 1600) for (const s of [-1, 1]) koy(c.x - cos * 26 - sin * s * 7.5, c.y - sin * 26 + cos * s * 7.5, h + 9.5, 8 + d * 0.004, [1, 0.1, 0.05], 0.6);
+      }
+      return n;
+    }
+
     paint(cam, dt) {
       cam.updateMatrixWorld();
       const e = cam.matrixWorld.elements, rx = e[0], ry = e[1], rz = e[2], ux = e[4], uy = e[5], uz = e[6];
@@ -197,6 +217,7 @@
         put(this.bitMesh, i, face(p.x, p.z, p.y, p.size, p.size * 0.6, p.age * 9 + i), p.c, Math.min(1, (p.life - p.age) / p.life * 2));
       });
       flush(this.bitMesh, this.bits.length);
+      flush(this.haleMesh, this.haleler(cam, face));
       if (!this.smokeMesh) return;
       this.smoke.forEach((p, i) => {
         const f = p.age / p.life, s = (5 + 21 * Math.sqrt(f)) * p.boy;

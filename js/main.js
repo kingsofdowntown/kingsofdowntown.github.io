@@ -6,12 +6,7 @@
   const $ = id => document.getElementById(id);
   const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
 
-  const store = {
-    // alan adı metin olarak verilir: depolama kapalıysa window.sessionStorage'a dokunmak bile hata verir
-    get(k, area) { try { return window[area || 'localStorage'].getItem('nab.' + k); } catch (e) { return null; } },
-    set(k, v, area) { try { window[area || 'localStorage'].setItem('nab.' + k, v); } catch (e) { /* gizli sekmede kapalı olabilir */ } }
-  };
-  K.store = store;
+  const store = K.store;
 
   const canvas = $('saha');
   let renderer;
@@ -19,7 +14,7 @@
     $('hataYazi').textContent = window.THREE ? 'Bu telefon ya da tarayıcı 3D grafik açamıyor. Linki Chrome veya Safari ile dene.' : 'Oyun dosyaları yüklenemedi. İnterneti kontrol edip tekrar dene.';
     $('tekrar').onclick = () => location.reload();
     $('basaDon').hidden = true;
-    $('hata').hidden = false;
+    K.devral(); $('giris').hidden = $('bekle').hidden = true; $('hata').hidden = false;
     return;
   }
   const input = new K.Input($('yon'), $('fren'), $('gaz'), $('el'));
@@ -41,8 +36,7 @@
   let who = new Map();      // oyuncu no -> { name, veh, score, online }
   let shownKey = '';
 
-  const roomFromUrl = K.cleanCode(new URLSearchParams(location.search).get('oda'));
-  let invite = roomFromUrl.length === C.CODE_LEN ? roomFromUrl : '';
+  let invite = K.davetKodu();
 
   // ---------- Genel ----------
   function show(id) {
@@ -81,7 +75,7 @@
     $('menu').hidden = !v;
     paintSoundButtons();
     ask(false);
-    if (!v && document.activeElement) document.activeElement.blur();
+    if (!v && document.activeElement && !(screen === 'giris' && document.activeElement.closest('#girisForm'))) document.activeElement.blur(); // yüklenirken yazan oyuncunun klavyesi kapanmasın
     if (v) $('yolaDon').hidden = !(screen === 'oyun' && renderer.map && renderer.map.kind === 'pist' && renderer.kontrol && !renderer.izle);
     if (v) $('lobiyeDon').hidden = !(session && session.isHost);
   }
@@ -259,46 +253,36 @@
   }
 
   function buildCars(box) {
-    K.VEHICLES.forEach((name, i) => {
-      const b = el('button');
-      b.type = 'button';
-      b.dataset.v = i;
-      b.append(el('canvas'), el('span', name));
+    K.arabaKartlari(box).forEach((b, i) => {
       b.onclick = () => {
         veh = i;
         store.set('araba', i);
         if (session) session.setVeh(i);
         paintCars();
       };
-      box.append(b);
     });
   }
-  const carStats = [['top', 'H\u0131z'], ['accel', 'H\u0131zlanma'], ['grip', 'Tutu\u015f'], ['weight', 'A\u011f\u0131rl\u0131k']];
-  function buildCarStats(box) {
-    box.replaceChildren(...carStats.map(([key, label]) => {
-      const row = el('div', null, 'arabaOzellik');
-      row.append(el('span', label));
-      const track = el('span', null, 'ozellikYolu');
-      track.setAttribute('role', 'img');
-      track.setAttribute('aria-label', label);
-      track.append(el('span', null, 'ozellikDoluluk'));
-      row.append(track);
-      return row;
-    }), el('div', '', 'cekis'));
-  }
+  const carStats = K.OZELLIKLER;
   // Odada herkesin rengi bellidir; girişte her model başka renkte durur
   const kartRengi = i => session && session.meId ? K.colorOf(session.meId) : K.COLORS[[0, 1, 6, 7, 9][i] || 0];
-  const fotolar = new Map();
+  const fotolar = new Map(), cizilecek = new Map(); // cizilecek: tuval -> araba
+  let yeniFoto = false, peerIstendi = false;
   function foto(v, renk, w, h) {
     const k = [v, renk, w, h, renderer.gokNo || 0].join('|');
-    if (!fotolar.has(k)) { if (fotolar.size > 40) fotolar.clear(); let f = null; try { f = renderer.foto(v, renk, w, h); } catch (e) { console.warn(e); } fotolar.set(k, f); }
+    if (!fotolar.has(k)) { yeniFoto = true; if (fotolar.size > 40) fotolar.clear(); let f = null; try { f = renderer.foto(v, renk, w, h); } catch (e) { console.warn(e); } fotolar.set(k, f); }
     return fotolar.get(k);
+  }
+  // Yeni araba resmi kare başına bir tane çizilir, menü takılmaz. Gelene kadar eskisi durur
+  function kartCiz() {
+    if (!renderer.hazir || !renderer.doku.gokBitti) return; // yansımalar gökyüzünden gelir
+    yeniFoto = false;
+    for (const [c, i] of cizilecek) { cizilecek.delete(c); K.drawCarPreview(c, i, kartRengi(i), foto); if (yeniFoto) return; }
   }
   function paintCars() {
     const stats = $('arabaOzellikleri');
     for (const box of [$('girisAraba'), $('lobiAraba')]) {
       pressed(box, veh);
-      [...box.querySelectorAll(':scope > button')].forEach((b, i) => K.drawCarPreview(b.firstChild, i, kartRengi(i), foto));
+      [...box.querySelectorAll(':scope > button')].forEach((b, i) => cizilecek.set(b.firstChild, i));
     }
     const spec = K.SPECS[veh];
     stats.lastChild.textContent = K.CEKIS[veh];
@@ -312,15 +296,10 @@
 
   // ---------- Giriş ----------
   function home() {
-    buildCarStats($('arabaOzellikleri'));
+    K.ozellikSatirlari($('arabaOzellikleri'), carStats);
     renderer.onGok = paintCars;
-    $('yeniOda').hidden = !!invite;
-    $('davetli').hidden = !invite;
-    $('davet').hidden = !invite;
-    $('davet').replaceChildren(el('b', invite), document.createTextNode(' odasına davet edildin.'));
+    K.girisYaz(invite);
     paintCars();
-    $('anaEkran').hidden = !K.Telefon.ipucu(store);
-    $('anaEkranKod').textContent = invite ? ' Açılınca kodu yaz: ' + invite : '';
     show('giris');
   }
 
@@ -330,7 +309,12 @@
     return name;
   }
 
+  let baglanNo = 0;
+  // Yüklenemezse oturum yine kurulur ve bağlantı hatasını kendisi söyler
+  function baglan(is) { if (window.Peer) { is(); return; } const no = baglanNo; K.peerYukle().then(() => { if (no === baglanNo) is(); }); }
+
   function end(cikti) {
+    baglanNo++;
     listeGoster('');
     if (session) session.close(cikti === true);
     session = null;
@@ -362,14 +346,14 @@
     lastTry = () => createRoom();
     wait('Oda kuruluyor…');
     signalOk = true;
-    session = new K.Host(readName(), veh, {
+    baglan(() => { session = new K.Host(readName(), veh, {
       onOpen: () => { try { session.game.setListe(JSON.parse(store.get('liste'))); } catch (e) { /* kayıt bozuksa hazır liste kalır */ } drawInvite(); onRoster(); show('lobi'); keepAwake(true); },
       onFail: failed,
       onRoster,
       onSignal: ok => { signalOk = ok; $('sinyal').hidden = ok; },
       onEski: eskiKaldik
     }, kod);
-    sohbet.baslat(session);
+    sohbet.baslat(session); });
   }
 
   // Yeni sürümle gelen giremedi: odada başkası yoksa sayfa yenilenir ve aynı kodla oda yeniden açılır
@@ -395,7 +379,7 @@
     }
     store.set('anahtar', token, 'sessionStorage');
     if (!cihaz) { cihaz = store.get('cihaz') || [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join(''); store.set('cihaz', cihaz); }
-    session = new K.Client(code, readName(), veh, token, {
+    baglan(() => { session = new K.Client(code, readName(), veh, token, {
       cihaz,
       onWait: wait,
       onJoin: () => { drawInvite(); show('lobi'); keepAwake(true); },
@@ -406,7 +390,7 @@
       onRoster,
       onLost: v => { if (v) toast('Bağlantı koptu, yeniden bağlanılıyor…'); else toast('Yeniden bağlandı'); }
     });
-    sohbet.baslat(session);
+    sohbet.baslat(session); });
   }
 
   function leave() {
@@ -597,6 +581,16 @@
     if (/\d$/.test(s)) return ad + "'" + ['ı', 'i', 'yi', 'ü', 'ü', 'i', 'yı', 'yi', 'i', 'u'][+s.slice(-1)];
     return ad + "'" + (unlu && unlu === h[h.length - 1] ? 'y' : '') + ({ a: 'ı', ı: 'ı', o: 'u', u: 'u', ö: 'ü', ü: 'ü' }[unlu] || 'i');
   }
+  // Sumoda iki kişi kalınca herkes görür: düello başladı
+  const sonIki = { round: -1, an: 0, yazi: '' };
+  let sonKenar = false;
+  function sonIkiIzle(v, kalan, now) {
+    if (v.phase !== 'oyun') { if (v.phase === 'geri') { sonIki.round = -1; sonIki.an = 0; } return; }
+    if (kalan.length !== 2 || v.cars.length < 3 || sonIki.round === v.round) return;
+    const ad = c => (who.get(c.id) || { name: '' }).name, rakip = kalan.find(c => c.id !== session.meId);
+    sonIki.round = v.round; sonIki.an = Math.max(now, akis.vurAn) + 1800; sonIki.yazi = kalan.some(c => c.id === session.meId) ? 'Rakibin ' + ad(rakip) : ad(kalan[0]) + ' - ' + ad(kalan[1]);
+    ses.isaret('nokta');
+  }
   const kilSayi = (v, id) => (v.kil.find(q => q[0] === id) || [0, 0])[1];
   function akisIzle(v, now) {
     if (akis.round !== v.round) { akis.round = v.round; akis.once.clear(); akis.dusen.clear(); akis.vurAn = akis.kilAn = 0; akis.kil = kilSayi(v, session.meId); akis.lider = akis.aday = akis.sira = 0; $('akis').replaceChildren(); }
@@ -651,10 +645,13 @@
       text('altbilgi', !meCar ? izleAlt : v.solo ? 'Arkadaşın gelince tur başlar' : thief ? (v.iz.goruldu ? 'Seni gördüler' : v.iz.guc ? 'İzini kaybettirdin' : 'Süre bitene kadar kaç') : v.iz.guc ? 'Son görüldüğü yer haritada' : 'Hedef: ' + (runner ? runner.name + (runner.bot ? ' · bot' : '') : ''));
       $('rol').style.color = v.solo || !meCar ? '#ffc21a' : thief ? '#ff8b80' : '#8fb0ff';
     } else if (v.mode === 'sumo') {
-      const alive = v.cars.filter(c => !c.out && !c.fall).length, inGame = meCar && !meCar.out;
-      text('rol', !meCar ? 'İZLİYORSUN' : !inGame ? 'ELENDİN' : v.solo ? 'SUMO' : alive + ' KİŞİ KALDI');
-      text('altbilgi', !meCar ? izleAlt : inGame ? (v.map.hole ? 'Ortası boş, halkada kal' : v.map.kay ? 'Zemin kayıyor, sarı halkayı izle' : v.map.segments.length ? 'Yanıp sönen parça düşer' : 'Platform küçülüyor, ortada kal') : 'Son kalan kazanır');
-      $('rol').style.color = !meCar || inGame ? '#ffc21a' : '#ff8b80';
+      const kalan = v.cars.filter(c => !c.out && !c.fall), alive = kalan.length, inGame = meCar && !meCar.out, oyun = v.phase === 'oyun';
+      sonIkiIzle(v, kalan, now);
+      const kenar = oyun && inGame && !meCar.fall && !K.sumoFloor(v.map, meCar.x, meCar.y, v.el + C.SUMO_WARN); // durduğu zemin birazdan gidecek
+      if (kenar && !sonKenar) titret(30); sonKenar = kenar;
+      text('rol', !meCar ? 'İZLİYORSUN' : !inGame ? 'ELENDİN' : v.solo ? 'SUMO' : alive === 2 && oyun ? 'SON İKİ' : alive + ' KİŞİ KALDI');
+      text('altbilgi', !meCar ? izleAlt : kenar ? 'Zemin gidiyor, içeri gir!' : inGame && oyun && v.el < C.SUMO_CALM ? 'Platform ' + Math.ceil(C.SUMO_CALM - v.el) + ' sn sonra küçülür' : inGame ? (v.map.hole ? 'Ortası boş, halkada kal' : v.map.kay ? 'Zemin kayıyor, sarı halkayı izle' : v.map.segments.length ? 'Yanıp sönen parça düşer' : 'Platform küçülüyor, ortada kal') : 'Son kalan kazanır');
+      $('rol').style.color = !kenar && (!meCar || inGame) ? '#ffc21a' : '#ff8b80';
     } else {
       const order = v.cars.map(c => ({ id: c.id, p: K.raceProgress(c, v.map) })).sort((a, b) => b.p - a.p);
       const place = order.findIndex(o => o.id === session.meId) + 1;
@@ -696,6 +693,7 @@
         : v.mode === 'yuzyuze' ? 'Karşıdan gelenlere dikkat!' : v.mode === 'sumo' ? 'Rakibini it, platformda son sen kal!' : chase ? 'Gez, dolaş, alış' : rekor.kosu && rekor.kosu.eski ? 'Rekorun ' + dakika(rekor.kosu.eski.t) : 'Bitişe ilk sen var!';
     } else if (now < goUntil) big = 'GAZLA!';
     else if (v.phase === 'oyun' && meCar && now < akis.vurAn) { big = 'DÜŞÜRDÜN!'; small = akis.vurYazi; }
+    else if (v.phase === 'oyun' && v.mode === 'sumo' && now < sonIki.an) { big = 'SON İKİ!'; small = sonIki.yazi; }
     else if (v.phase === 'oyun' && meCar && !meCar.done && now < akis.kilAn) { big = 'KIL PAYI!'; small = akis.kilYazi; }
     else if (benBitis !== undefined && v.el - benBitis < BITIS_YAZI) {
       const sira = 1 + [...gecis.bitis].filter(q => q[0] !== meCar.id && q[1] < benBitis).length;
@@ -706,7 +704,7 @@
     const key = top + '|' + big + '|' + small;
     if (key !== $('mesaj').dataset.k) {
       $('mesaj').dataset.k = key;
-      $('mesaj').classList.toggle('sayim', v.phase === 'geri' || now < goUntil || now < akis.vurAn || big === 'KIL PAYI!');
+      $('mesaj').classList.toggle('sayim', v.phase === 'geri' || now < goUntil || now < akis.vurAn || big === 'KIL PAYI!' || big === 'SON İKİ!');
       $('mesaj').replaceChildren(document.createTextNode(big));
       if (top) $('mesaj').prepend(el('small', top, 'ust'));
       if (small) $('mesaj').append(el('small', small));
@@ -800,6 +798,9 @@
           const kolListe = !!(input.kol && input.kol.liste); if (kolListe !== kolBak) { kolBak = kolListe; if (listeHal !== 'ac' && !menuOpen) listeGoster(kolListe ? 'bak' : ''); }
           if (settings.fps === 'on') { kareler++; if (now - kareAn > 500) { text('fps', Math.round(kareler * 1000 / (now - kareAn)) + ' kare/sn' + (session.isHost ? '' : ' · ' + Math.round(v.ping) + ' ms')); kareler = 0; kareAn = now; } }
           v.iz = sonYer.bak(v);
+          // Ödül sahnesi bitene kadar aynı üç araba durur, biri çıksa da
+          const podyum = v.phase === 'podyum'; if (!podyum) renderer.odul = null; else if (!renderer.odul && who.size) renderer.odul = K.Podyum.sec([...who].sort((a, b) => b[1].score - a[1].score).filter((q, i) => !i || q[1].score));
+          $('sonuc').classList.toggle('podyum', podyum);
           renderer.draw(v, session.meId, info, dt);
           if (renderer.devrildi) { ses.vur('gum', renderer.devrildi, 1.5); renderer.devrildi = 0; }
         ses.update(v, session.meId, controls[1], renderer.gorus, controls[2]);
@@ -811,7 +812,10 @@
     }
     ses.update(null); // lobide motor susar
     if (!inRoom) bakis.enable(false);
+    renderer.odul = null;
+    kartCiz();
     renderer.drawIdle(idleMap, now / 1000, veh, screen === 'giris', kartRengi(veh));
+    if (renderer.hazir && !cizilecek.size && !peerIstendi && !/^(INPUT|SELECT)$/.test(document.activeElement && document.activeElement.tagName)) { peerIstendi = true; K.peerYukle(); } // ad yazılırken takılmasın
   }
 
   // ---------- Olaylar ----------
@@ -897,7 +901,7 @@
   // Telefonda geri hareketi oyundan atmasın: menüyü açsın
   addEventListener('popstate', () => {
     if (settingsOpen) { closeSettings(true); return; }
-    if (!session) return;
+    if (!session) { guarded = false; if (screen === 'bekle') $('vazgec').onclick(); return; }
     history.pushState(null, '');
     if (listeHal === 'ac') { listeGoster(''); return; }
     if (screen === 'oyun' || screen === 'sonuc') setMenu(!menuOpen);
@@ -913,9 +917,6 @@
   addEventListener('pagehide', e => { if (!e.persisted) end(); });
 
   // ---------- Başlat ----------
-  for (const l of document.querySelectorAll('.logo')) l.textContent = C.NAME;
-  document.querySelector('.slogan').textContent = C.TAGLINE;
-  $('ad').value = store.get('ad') || '';
   buildCars($('girisAraba'));
   buildCars($('lobiAraba'));
   for (const [mod, ad] of Object.entries(K.HARITALAR)) {
@@ -938,10 +939,13 @@
   const kalan = K.surum.kalanIs();
   if (kalan && kalan.kod.length === C.CODE_LEN) { if (kalan.is === 'gir') joinRoom(kalan.kod); else createRoom(kalan.kod); }
   // Sayfa eskiyse, kimse odaya girmeden yenilenir
-  const surumBak = async () => { if (!session && screen === 'giris' && await K.surum.bak() && !session && screen === 'giris') K.surum.yenile(); };
+  const surumBak = async () => { if (!session && screen === 'giris' && await K.surum.bak() && !session && screen === 'giris' && !$('kod').value) { if ($('ad').value.trim()) readName(); K.surum.yenile(); } }; // yazılan ad kaybolmasın
   surumBak();
   document.addEventListener('visibilitychange', () => { if (!document.hidden) surumBak(); });
   paintSoundButtons();
+  if ($('kod').value) $('kod').oninput();
+  for (const b of K.devral()) if (b === $('girisForm')) b.onsubmit(new Event('submit')); else b.click(); // yüklenirken basılanlar
+  document.addEventListener('DOMContentLoaded', () => { if (session && screen === 'lobi') drawInvite(); }); // QR kitaplığı sonradan gelir
   requestAnimationFrame(loop);
 
   // Testler oturuma buradan bakar; yayında kapalıdır

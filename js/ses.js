@@ -100,6 +100,13 @@
   // Tepe yumuşatma: 0,7'ye kadar olduğu gibi, üstü 0,97'yi geçmez. Anlık çalışır, sesi kısıp açmaz
   K.sesTepe = x => { const a = Math.abs(x); return a <= 0.7 ? x : Math.sign(x) * (0.7 + 0.27 * Math.tanh((a - 0.7) / 0.27)); };
 
+  // Değer zaten aynı yere, aynı hızla gidiyorsa yeniden söylemek sesi değiştirmez. On binde üç fark (yarım sent) duyulmaz
+  // Karşılaştırma hep son gönderilenle yapılır, küçük farklar birikemez
+  function ayni(p, v, s) {
+    if (p.sonSure === s && Math.abs(v - p.sonHedef) <= Math.abs(p.sonHedef) * 0.0003 + 0.0001) return true;
+    p.sonHedef = v; p.sonSure = s; return false;
+  }
+
   K.Ses = class {
     constructor(store) {
       this.store = store;
@@ -188,11 +195,12 @@
     }
     gain(value, target, time) {
       if (!value) return;
-      const t = this.ctx.currentTime;
+      const t = this.ctx.currentTime, v = clamp(target, 0, 0.6), s = time || 0.09;
+      if (ayni(value.gain, v, s)) return;
       value.gain.cancelScheduledValues(t);
-      value.gain.setTargetAtTime(clamp(target, 0, 0.6), t, time || 0.09);
+      value.gain.setTargetAtTime(v, t, s);
     }
-    ayar(param, v, time) { if (param) param.setTargetAtTime(v, this.ctx.currentTime, time || 0.05); }
+    ayar(param, v, time) { if (param && !ayni(param, v, time || 0.05)) param.setTargetAtTime(v, this.ctx.currentTime, time || 0.05); }
     // Süzgeç -> ses düzeyi -> yön -> çıkış
     kanal(tur, kol) {
       const gain = this.ctx.createGain(), pan = this.ctx.createStereoPanner ? this.ctx.createStereoPanner() : null, filtre = this.ctx.createBiquadFilter ? this.ctx.createBiquadFilter() : null;

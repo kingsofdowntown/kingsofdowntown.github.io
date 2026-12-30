@@ -107,6 +107,11 @@
       else bounce(c, 1, 0, min);
     }
     if (map.kind === 'sehir') {
+      // Park etmiş araba yerinden oynamaz; ölçüsü yoldaki arabayla aynıdır
+      K.parkYakin(map, c.x, c.y, 58, q => {
+        const { d, dx, dy } = enYakin(c, q), min = C.CAR_EN * 2;
+        if (d < min && d > 1e-6) bounce(c, -dx / d, -dy / d, min - d);
+      });
       if (c.x < R) bounce(c, 1, 0, R - c.x);
       if (c.x > map.size - R) bounce(c, -1, 0, c.x - (map.size - R));
       if (c.y < R) bounce(c, 0, 1, R - c.y);
@@ -518,7 +523,7 @@
     makeRoomForHuman() {
       const kalan = [...this.players.values()].filter(p => !p.gidecek), bot = kalan.filter(p => p.bot).pop();
       if (!bot) return kalan.length < this.sinir;
-      if (this.running && !this.solo) bot.gidecek = true; else this.remove(bot.id);
+      if (this.running && !this.solo || this.finale && this.phase !== 'lobi') bot.gidecek = true; else this.remove(bot.id);
       return true;
     }
     get dolu() { return [...this.players.values()].filter(p => !p.gidecek).length >= this.sinir; }

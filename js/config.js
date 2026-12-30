@@ -12,7 +12,7 @@
     TAGLINE: 'Kings of Downtown',
 
     // Ağ protokolü değişirse artır: eski sayfası açık kalan oyuncu uyarı alır.
-    PROTO: 24,
+    PROTO: 25,
     ROOM_PREFIX: 'nab-oda-v1-',
     CODE_LEN: 5,
     CODE_ALPHABET: 'ABCDEFGHJKMNPQRSTUVWXYZ23456789',
@@ -189,7 +189,7 @@
   K.TOUR = ['parkur', 'sumo', 'kovalama', 'yuzyuze', 'sumo'];
   // Oyun listeleri: turlar sırayla oynanır, puanlar toplanır. 'mod' ya da 'mod:harita no'
   // Parkurda her pistin iki sabit düzeni var: tanınır, rekoru karşılaştırılır
-  K.PIST_TOHUM = [[1, 193], [9, 345], [113, 209], [73, 361], [33, 225], [41, 329]];
+  K.PIST_TOHUM = [[577, 53], [828, 204], [739, 544], [606, 169], [752, 82], [46, 479]];
   K.HARITALAR = {
     parkur: ['Klasik', 'Büyük Atlayış', 'Kıvrım', 'Çatal', 'Boru Hattı', 'Kule'], yuzyuze: [],
     sumo: ['Yuvarlak', 'Halka', 'Parçalı', 'Kayan'], kovalama: ['Çarşı', 'Meydan', 'Sahil']
@@ -210,6 +210,7 @@
   }).slice(0, K.LISTE_EN);
   K.turAdi = s => { const [m, h] = s.split(':'); return K.MODES[m].ad + (h === undefined ? '' : ' · ' + K.HARITALAR[m][h]); };
 
+  K.cleanCode = s => String(s || '').toUpperCase().split('').filter(c => K.CFG.CODE_ALPHABET.includes(c)).join('').slice(0, K.CFG.CODE_LEN);
   K.VEHICLES = ['Spor', 'Kas', 'Sedan', 'SUV', 'Pikap'];
   // Ağırlık, hızlanma, son hız, tutuş, viraj ve fren çarpanları. on: çekişin ön tekerleğe giden payı
   K.CEKIS = ['Arkadan itiş', 'Arkadan itiş', 'Önden çekiş', 'Dört çeker', 'Arkadan itiş'];
