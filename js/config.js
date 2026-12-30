@@ -12,7 +12,7 @@
     TAGLINE: 'Kings of Downtown',
 
     // Ağ protokolü değişirse artır: eski sayfası açık kalan oyuncu uyarı alır.
-    PROTO: 21,
+    PROTO: 22,
     ROOM_PREFIX: 'nab-oda-v1-',
     CODE_LEN: 5,
     CODE_ALPHABET: 'ABCDEFGHJKMNPQRSTUVWXYZ23456789',
@@ -95,7 +95,8 @@
     V_RUNNER: 440,
     V_COP: [475, 460, 446, 440, 430, 422, 411, 408, 402, 399, 396], // polis sayısı arttıkça polis yavaşlar
     V_RACE: 528,
-    V_PAD: 640,
+    V_PAD: 575,             // hızlandırıcının çıkaracağı en yüksek hız (207 km/sa)
+    PAD_ITIS: 320,          // hızlandırıcının itişi: hız bir anda değil, üstünden geçerken artar
     V_RAMP: 440,            // rampa en az bu hızı verir, boşluk her zaman geçilir
     ACC: 84,                // lastiğin yere aktarabildiği en büyük çekiş (0,86 g)
     GUC: 15500,             // motor gücü / ağırlık: hız arttıkça çekiş güç / hız olur
@@ -110,11 +111,11 @@
     SURT: 0.32,             // gazsız dönerken lastiğin yediği hız, viraj kuvvetinin oranı
     SURT_GAZ: 0.49,         // aynı kayıp gaza basarken: virajda motor lastiğe yetişemez, araba yavaşlar
     V_REVERSE: 140,
-    GRIP: 155,              // lastiğin viraj gücü: yarış lastiği, virajda yaklaşık 1,3 g
+    GRIP: 195,              // lastiğin viraj gücü: yarış lastiği, virajda yaklaşık 1,7 g
     GRIP_HIT: 0.2,          // darbe yiyen ya da duvara sürten arabada kalan tutunma
-    REAR: 1.35,             // arka lastiğin öne göre tutunması: 1'in altı spin attırır
+    REAR: 1.65,             // arka lastiğin öne göre tutunması: 1'in altı spin attırır
     ABS_LOAD: 0.3,          // frende yük kaymasının payı: ABS dört tekeri eşit tutar, araba savrulmaz
-    EL_GRIP: 0.5,           // el freni: kilitli arka tekerlekte kalan tutunma
+    EL_GRIP: 0.41,          // el freni: kilitli arka tekerlekte kalan tutunma
     EL_BRAKE: 62,          // el freninin yavaşlatması
     EL_SPIN: 1.4,           // el freniyle en hızlı dönüş (radyan/sn)
     POWER_SLIDE: 0.25,      // tam gazda, güçlü ve az tutunan arabada
@@ -129,20 +130,20 @@
     LOCK: 0.5,              // yavaşken ön tekerleğin en büyük açısı
     WALL_ROLL: 150,         // duvara dayanmış arabada tekerleğin döndüğü hız
     LOAD: 0.0008,           // gaz ve frende yükün kayması
-    LOAD_KES: 0.0017,       // gaz kesilince öne geçen yük: burun viraja girer
-    KES_ARKA: 0.05,         // gaz kesilince motor freninin çeken arka lastikten yediği tutunma
+    LOAD_KES: 0.0014,       // gaz kesilince öne geçen yük: burun viraja girer
+    KES_ARKA: 0.03,         // gaz kesilince motor freninin çeken arka lastikten yediği tutunma
     KES_HIZ: 280,           // bu hızda etki tamdır, yavaşken azdır
     AXLE: 13,               // araba merkezinden akslara uzaklık
     INERTIA: 110,           // dönmeye başlama ve durma ağırlığı
     SPIN: 4,                // en hızlı dönüş (radyan/sn)
     HIT_SPIN: 0.03,         // köşeden gelen darbenin savurması
     AIR_TURN: 0.8,
-    STEER_RATE: 5,          // düğmeye basınca direksiyon 1/5 saniyede tam döner
+    STEER_RATE: 6,          // düğmeye basınca direksiyon 1/6 saniyede tam döner
     RAIL_SURT: 0.9985,      // bariyere sürtünürken her adımda kalan hız
     RAIL: 22,               // bariyerin araba merkezine payı
     GRAVITY: 98,
     JUMP: 95,
-    V_BIG: 610,             // büyük atlayışın rampası
+    V_BIG: 560,             // büyük atlayışın rampası
     JUMP_BIG: 185,
     LAND_SOFT_MIN: 380,     // görsel iniş hızı aralıkları
     LAND_SOFT_MAX: 560,

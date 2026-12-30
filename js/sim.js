@@ -130,14 +130,14 @@
   }
 
   // Rampa, turbo ve bariyer. Araba başka bir bölümün yoluna inmişse true döner
-  function trackRules(c, map) {
+  function trackRules(c, map, dt) {
     const k = K.bolum(map, c), yakin = q => Math.abs(q.k - k) <= 1;
     if (c.z > 0 || c.vz > 0) return false;
     const cos = Math.cos(c.a), sin = Math.sin(c.a);
     for (const p of map.pads) {
       if (!yakin(p) || Math.abs(c.x - p.x) > 60 || Math.abs(c.y - p.y) > 60) continue;
       const f = cos * c.vx + sin * c.vy;
-      if (f > 60 && f < C.V_PAD) { c.vx += cos * (C.V_PAD - f); c.vy += sin * (C.V_PAD - f); }
+      if (f > 60 && f < C.V_PAD) { const it = Math.min(C.V_PAD - f, C.PAD_ITIS * dt); c.vx += cos * it; c.vy += sin * it; }
     }
     for (const p of map.ramps) {
       if (!yakin(p)) continue;
@@ -311,7 +311,7 @@
     }
     collideMap(c, map, time, yol);
     if (map.kind === 'pist' && !c.done && !c.fall) {
-      const disari = trackRules(c, map);
+      const disari = trackRules(c, map, dt);
       if (!c.fall) kontrolNoktasi(c, map);
       if (disari && !c.fall) {
         c.offRoute = (c.offRoute || 0) + dt;

@@ -194,7 +194,7 @@
       spiral() { const s = yon(), d = g.h > 230 ? -200 : 200; duz(200); helezon(s, d, 4); duz(300); },
       // Yarım boru: düz girilir, içinde kıvrılır; hızlı giren araba duvara tırmanır
       boru() {
-        const s = yon(), c = { cukur: 0.004, halka: true, yat: 0, cb: true, cs: true }, at = duz(900, { cukur: 0.004, halka: true, cs: true, w: 250, dh: inis(10, 50) }); turbo(at(640, 0));
+        const s = yon(), c = { cukur: 0.004, halka: true, yat: 0, cb: true, cs: true }, at = duz(900, { cukur: 0.004, halka: true, cs: true, w: 250, dh: inis(10, 50) }); turbo(at(300, 0));
         nokta(); viraj(30 * s, 950, c); nokta(); viraj(-60 * s, 950, c); nokta(); viraj(30 * s, 950, c); nokta();
         duz(800, { cukur: 0.004, halka: true, cb: true, w: GEN });
       },
