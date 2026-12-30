@@ -182,8 +182,8 @@
     golge() {
       const c = tuval(128, 64), g = c.getContext('2d');
       // Gövdenin altı koyu, kenarı yumuşak; dört tekerleğin bastığı yer en koyu
-      g.shadowBlur = 12; g.shadowColor = '#000'; g.shadowOffsetX = 200; g.fillRect(-188, 9, 104, 46); g.fillRect(-184, 12, 96, 40);
-      g.shadowBlur = 4; for (const x of [32, 87]) for (const y of [9, 44]) g.fillRect(x - 200, y, 11, 11);
+      g.shadowBlur = 9; g.shadowColor = '#000'; g.shadowOffsetX = 200; g.fillRect(-181, 17, 90, 30); g.fillRect(-177, 19, 82, 26);
+      g.shadowBlur = 4; for (const x of [32, 87]) for (const y of [14, 41]) g.fillRect(x - 200, y, 11, 9);
       return new T.CanvasTexture(c);
     }
 

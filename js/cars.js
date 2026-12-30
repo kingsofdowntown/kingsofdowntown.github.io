@@ -147,10 +147,12 @@
   };
 
   // Lobi ve giriş ekranındaki küçük önizleme
-  K.drawCarPreview = function (canvas, veh, color) {
-    const dpr = Math.min(window.devicePixelRatio || 1, 3), w = 76, h = 44;
+  K.drawCarPreview = function (canvas, veh, color, foto) {
+    const dpr = Math.min(window.devicePixelRatio || 1, 3), w = 92, h = 48;
     canvas.width = w * dpr; canvas.height = h * dpr;
     const g = canvas.getContext('2d');
+    const f = foto && foto(veh, color, canvas.width, canvas.height);
+    if (f) { g.drawImage(f, 0, 0); return; }
     g.scale(dpr, dpr);
     g.translate(w / 2, h / 2);
     g.fillStyle = 'rgba(0,0,0,.35)';

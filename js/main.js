@@ -276,12 +276,19 @@
       return row;
     }), el('div', '', 'cekis'));
   }
+  // Odada herkesin rengi bellidir; girişte her model başka renkte durur
+  const kartRengi = i => session && session.meId ? K.colorOf(session.meId) : K.COLORS[[0, 1, 6, 7, 9][i] || 0];
+  const fotolar = new Map();
+  function foto(v, renk, w, h) {
+    const k = [v, renk, w, h, renderer.gokNo || 0].join('|');
+    if (!fotolar.has(k)) { if (fotolar.size > 40) fotolar.clear(); let f = null; try { f = renderer.foto(v, renk, w, h); } catch (e) { console.warn(e); } fotolar.set(k, f); }
+    return fotolar.get(k);
+  }
   function paintCars() {
-    const color = session && session.meId ? K.colorOf(session.meId) : K.COLORS[0];
     const stats = $('arabaOzellikleri');
     for (const box of [$('girisAraba'), $('lobiAraba')]) {
       pressed(box, veh);
-      [...box.querySelectorAll(':scope > button')].forEach((b, i) => K.drawCarPreview(b.firstChild, i, color));
+      [...box.querySelectorAll(':scope > button')].forEach((b, i) => K.drawCarPreview(b.firstChild, i, kartRengi(i), foto));
     }
     const spec = K.SPECS[veh];
     stats.lastChild.textContent = K.CEKIS[veh];
@@ -296,6 +303,7 @@
   // ---------- Giriş ----------
   function home() {
     buildCarStats($('arabaOzellikleri'));
+    renderer.onGok = paintCars;
     $('yeniOda').hidden = !!invite;
     $('davetli').hidden = !invite;
     $('davet').hidden = !invite;
@@ -643,6 +651,7 @@
     const key = top + '|' + big + '|' + small;
     if (key !== $('mesaj').dataset.k) {
       $('mesaj').dataset.k = key;
+      $('mesaj').classList.toggle('sayim', v.phase === 'geri' || now < goUntil);
       $('mesaj').replaceChildren(document.createTextNode(big));
       if (top) $('mesaj').prepend(el('small', top, 'ust'));
       if (small) $('mesaj').append(el('small', small));
@@ -737,7 +746,7 @@
     }
     ses.update(null); // lobide motor susar
     if (!inRoom) bakis.enable(false);
-    renderer.drawIdle(idleMap, now / 1000, veh, screen === 'giris');
+    renderer.drawIdle(idleMap, now / 1000, veh, screen === 'giris', kartRengi(veh));
   }
 
   // ---------- Olaylar ----------

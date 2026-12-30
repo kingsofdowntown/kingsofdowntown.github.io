@@ -120,6 +120,7 @@
       if (this.cevre) this.cevre.dispose();
       this.cevre = this.doku.cevre();
       this.scene.environment = this.cevre.texture;
+      this.gokNo = (this.gokNo || 0) + 1; if (this.onGok) this.onGok(); // kart resimleri yeni gökle çizilir
     }
 
     // Gölge kamerası arabayı izler; adım adım kayar ki gölge kenarı titremesin
@@ -677,6 +678,32 @@
       return { g, body, kasa, stop, boya, cam, golge, wr: model.wr, lights, shadow, label, wheels, steer: 0, a: null, v: 0, yat: 0, yatV: 0, egil: 0, egilV: 0, fren: 0, itis: 0, impactRoll: 0, prevVx: null, prevVy: 0, prevHit: 0, prevZ: 0, prevVz: 0, bodyLand: 0, camLand: 0 };
     }
 
+    // Seçim kartındaki araba resmi: oyundaki modelin çapraz önden görünüşü. Olmazsa null döner
+    foto(veh, renk, w, h) {
+      if (this.contextLost) return null;
+      const gl = this.gl, o = this.makeCar(veh, renk, false, '', '');
+      if (!this.fotoSahne) {
+        const s = this.fotoSahne = new T.Scene(), g = new T.DirectionalLight('#fff4e2', 1.25);
+        g.position.set(60, 120, 90); s.add(new T.HemisphereLight('#dfe8f8', '#8d877c', 0.9), g);
+        this.fotoCam = new T.PerspectiveCamera(11.5, 1, 10, 600);
+      }
+      const s = this.fotoSahne, cam = this.fotoCam, hedef = new T.WebGLRenderTarget(w, h, { samples: 4, encoding: T.sRGBEncoding }), p = new Uint8Array(w * h * 4), saydam = gl.getClearAlpha();
+      s.environment = this.scene.environment; s.add(o.g);
+      o.golge.visible = false; o.shadow.position.y = 0.2; o.g.rotation.y = 0;
+      for (const [i, t] of o.wheels.entries()) if (i < 2) t.rotation.y = -0.3;
+      cam.aspect = w / h; cam.position.set(112, 50, 104); cam.lookAt(0, 6.5, 0); cam.updateProjectionMatrix();
+      gl.setClearAlpha(0); gl.setRenderTarget(hedef); gl.clear(); gl.render(s, cam); gl.readRenderTargetPixels(hedef, 0, 0, w, h, p);
+      gl.setRenderTarget(null); gl.setClearAlpha(saydam); s.remove(o.g); hedef.dispose();
+      const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = w; c.height = h;
+      const d = g.createImageData(w, h);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { // alttan üste okunur, renk saydamlıkla çarpılmış gelir
+        const i = ((h - 1 - y) * w + x) * 4, j = (y * w + x) * 4, a = p[i + 3];
+        if (a) { for (let k = 0; k < 3; k++) d.data[j + k] = Math.min(255, p[i + k] * 255 / a); d.data[j + 3] = a; }
+      }
+      g.putImageData(d, 0, 0);
+      return c;
+    }
+
     // Tekerlekler yola göre döner. Kendi arabanda ön teker basılan düğmeye bakar, ötekilerde gidişten bulunur
     turnWheels(o, c, dt, ben) {
       const rate = o.a === null || dt <= 0 ? 0 : K.angDiff(c.a, o.a) / dt;
@@ -731,10 +758,10 @@
       for (const c of v.cars) {
         const p = info(c.id), police = v.mode === 'kovalama' && c.id !== v.runnerId;
         const tag = c.id === meId || v.vitrin ? '' : v.mode === 'yuzyuze' ? (c.team ? '#5cc2ff' : '#ffc21a') : K.colorOf(c.id);
-        const key = p.veh + '|' + police + '|' + p.name + '|' + tag;
+        const renk = p.renk || K.colorOf(c.id), key = p.veh + '|' + police + '|' + p.name + '|' + tag + '|' + renk;
         let o = this.cars.get(c.id);
         if (o && o.key !== key) { this.dropCar(c.id); o = null; }
-        if (!o) { o = this.makeCar(p.veh, K.colorOf(c.id), police, p.name, tag); o.key = key; this.cars.set(c.id, o); }
+        if (!o) { o = this.makeCar(p.veh, renk, police, p.name, tag); o.key = key; this.cars.set(c.id, o); }
         seen.add(c.id);
         if (o.label) {
           const toCam = Math.hypot(c.x - cam.x, c.y - cam.z), mine = me ? Math.hypot(me.x - cam.x, me.y - cam.z) : 0;
@@ -943,7 +970,7 @@
     }
 
     // Menü arkası: şehirde dört plan sırayla gösterilir, araları kararıp açılır. İlk planda seçilen araba gezer
-    drawIdle(map, t, veh, giris) {
+    drawIdle(map, t, veh, giris, renk) {
       if (this.contextLost) return;
       this.setMap(map);
       if (this.ring) this.ring.visible = false;
@@ -960,7 +987,7 @@
       });
       const ben = Object.assign(K.newCar(S * 0.2 + u * SURE * 150, yol(3) + serit, 0, 0, veh), { id: 1, vx: 150 });
       if (!plan) cars.push(ben);
-      this.drawCars({ mode: 'vitrin', vitrin: true, cars }, 1, id => ({ name: '', veh: cars.find(c => c.id === id).veh }), dt);
+      this.drawCars({ mode: 'vitrin', vitrin: true, cars }, 1, id => ({ name: '', veh: cars.find(c => c.id === id).veh, renk: id === 1 && renk }), dt);
       if (plan === 0) { cam.position.set(ben.x + 118 - 40 * u, 20 + 16 * u, ben.y - 62 - 14 * u); cam.lookAt(ben.x - 6, 15, ben.y); }
       else if (plan === 1) { cam.position.set(S * 0.2 + u * 500, 26 + 12 * u, yol(2) - serit * 0.2); cam.lookAt(S * 0.2 + u * 500 + 900, 110, yol(2)); }
       else if (plan === 2) { cam.position.set(yol(4) + 60, 60 + 620 * u * u * (3 - 2 * u), yol(4) + 60); cam.lookAt(yol(2), 160, yol(1.6)); }
