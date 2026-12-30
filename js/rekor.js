@@ -65,7 +65,7 @@
       if (k.sonuc) return k.sonuc;
       const s = r && r.type === 'yaris' && Array.isArray(r.order) && r.order.find(o => Array.isArray(o) && o[2] === id), t = s ? s[1] : 0;
       if (!(typeof t === 'number' && t > 0 && t >= k.son - 1 && t <= (k.bitis || v.el) + 1)) return null;
-      const a = k.a.slice(); while (a.length < DILIM - 1) a.push(0);
+      const a = k.a.map(n => Math.min(n, t)); while (a.length < DILIM - 1) a.push(0);
       return k.sonuc = K.rekorYaz(this.store, k.anahtar, t, a);
     }
   };

@@ -17,6 +17,21 @@
     return null;
   };
 
+  // Görünen kopyaları A ve R dizilerinin başına toplar, sayısını döndürür. Binlerce parça gezilir: nesne üretmez
+  function secKopya(k, A, R, X, Y, ux, uy, co, dar) {
+    const { olcu, mat, renk } = k, n = olcu.length / 4; let j = 0;
+    for (let i = 0; i < n; i++) {
+      const dx = olcu[i * 4] - X, dy = olcu[i * 4 + 1] - Y, d2 = dx * dx + dy * dy;
+      if (d2 > 1210000) {
+        const d = Math.sqrt(d2), en = olcu[i * 4 + 2];
+        if (en < d * 0.012 || olcu[i * 4 + 3] < d * 0.004 || dar && dx * ux + dy * uy < d * co - en) continue;
+      }
+      for (let t = 0, a = j * 16, b = i * 16; t < 16; t++) A[a + t] = mat[b + t];
+      R[j * 3] = renk[i * 3]; R[j * 3 + 1] = renk[i * 3 + 1]; R[j * 3 + 2] = renk[i * 3 + 2]; j++;
+    }
+    return j;
+  }
+
   K.Renderer = class {
     constructor(canvas) {
       if (!T) throw new Error('three yok');
@@ -63,8 +78,9 @@
       this.kubbe = new T.Mesh(new T.SphereGeometry(15000, 48, 24), new T.MeshBasicMaterial({ side: T.BackSide, fog: false, depthWrite: false }));
       this.kubbe.renderOrder = -1; this.kubbe.frustumCulled = false;
       this.scene.add(this.kubbe);
-      // Ufuk şehri: kamerayla birlikte gider, tek çizim
-      this.ufuk = new T.Mesh(new T.CylinderGeometry(9000, 9000, 1900, 64, 1, true), new T.MeshBasicMaterial({ map: this.doku.ufuk(), side: T.BackSide, transparent: true, depthWrite: false, fog: false }));
+      // Ufuk şehri: kamerayla birlikte gider, tek çizim. Altına sis renginde etek iner, denizin kesildiği uzak kenar görünmez
+      const ug = new T.CylinderGeometry(9000, 9000, 3100, 64, 1, true), uv = ug.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setY(i, (uv.getY(i) * 3100 - 1200) / 1900);
+      this.ufuk = new T.Mesh(ug, new T.MeshBasicMaterial({ map: this.doku.ufuk(), side: T.BackSide, transparent: true, depthWrite: false, fog: false }));
       this.ufuk.renderOrder = -0.5; this.ufuk.frustumCulled = false; this.scene.add(this.ufuk);
       this.zaman = { value: 0 };
       this.cam = new T.PerspectiveCamera(64, 1, 6, 16000);
@@ -128,7 +144,7 @@
       const s = this.sun, adim = GOLGE * 2 / 1536 * 4;
       s.target.position.set(Math.round(x / adim) * adim, h || 0, Math.round(z / adim) * adim);
       s.position.copy(s.target.position).addScaledVector(GUNES, 1100);
-      this.kubbe.position.set(this.cam.position.x, 0, this.cam.position.z); this.ufuk.position.set(this.cam.position.x, this.cam.position.y + 938, this.cam.position.z); // çok uzaktaki kıyı hep ufuk çizgisinde durur
+      this.kubbe.position.set(this.cam.position.x, 0, this.cam.position.z); this.ufuk.position.set(this.cam.position.x, this.cam.position.y + 338, this.cam.position.z); // çok uzaktaki kıyı hep ufuk çizgisinde durur
       this.zaman.value = performance.now() / 1000 % 3600;
     }
 
@@ -154,7 +170,8 @@
 
     resize(cap) {
       if (cap !== undefined) this.pixelCap = Math.max(0.75, Math.min(cap, 1.75));
-      const w = innerWidth, h = this.yuk || innerHeight, d = Math.max(0.75, Math.min(devicePixelRatio || 1, this.pixelCap));
+      const w = innerWidth, h = this.yuk || innerHeight, tam = Math.max(0.75, Math.min(devicePixelRatio || 1, this.pixelCap));
+      const d = this.tam === tam && this.dpr ? this.dpr : tam; this.tam = tam; // düşürülmüş kalite, ekran boyu değişince geri zıplamaz
       this.w = w; this.h = h; this.dpr = d;
       this.gl.setPixelRatio(d);
       this.gl.setSize(w, h, false);
@@ -183,7 +200,9 @@
       this.world.add(m);
       if (this.map.kind === 'sehir' && list.length > 100) {
         m.instanceMatrix.setUsage(T.DynamicDrawUsage); m.instanceColor.setUsage(T.DynamicDrawUsage);
-        const k = { m, list, orta: list.map(b => golge ? 9 : b.sx + b.sy + b.sz - Math.max(b.sx, b.sy, b.sz) - Math.min(b.sx, b.sy, b.sz)), mat: m.instanceMatrix.array.slice(), renk: m.instanceColor.array.slice(), x: 1e9, y: 0, a: 0, f: 0 };
+        const olcu = new Float64Array(list.length * 4); // x, y, en uzun ve ortanca kenar
+        list.forEach((b, i) => { const en = Math.max(b.sx, b.sy, b.sz); olcu.set([b.x, b.y, en, golge ? 9 : b.sx + b.sy + b.sz - en - Math.min(b.sx, b.sy, b.sz)], i * 4); });
+        const k = { m, olcu, mat: m.instanceMatrix.array.slice(), renk: m.instanceColor.array.slice(), x: 1e9, y: 0, a: 0, f: 0 };
         this.kalabalik.push(k); list.forEach((b, i) => { if (b.dev) b.dev.parca.push({ k, i, ilk: k.mat.slice(i * 16, i * 16 + 16) }); });
       }
       return m;
@@ -198,13 +217,8 @@
       for (const k of this.kalabalik) {
         if (Math.abs(k.x - X) + Math.abs(k.y - Y) < 90 && Math.abs(K.angDiff(yon, k.a)) < 0.14 && k.f === yari) continue;
         k.x = X; k.y = Y; k.a = yon; k.f = yari;
-        const M = k.m.instanceMatrix, R = k.m.instanceColor; let j = 0;
-        for (let i = 0; i < k.list.length; i++) {
-          const b = k.list[i], dx = b.x - X, dy = b.y - Y, d = Math.hypot(dx, dy), en = Math.max(b.sx, b.sy, b.sz);
-          if (d > 1100 && (en < d * 0.012 || k.orta[i] < d * 0.004 || yari < 3 && dx * ux + dy * uy < d * co - en)) continue;
-          for (let t = 0; t < 16; t++) M.array[j * 16 + t] = k.mat[i * 16 + t];
-          R.array[j * 3] = k.renk[i * 3]; R.array[j * 3 + 1] = k.renk[i * 3 + 1]; R.array[j * 3 + 2] = k.renk[i * 3 + 2]; j++;
-        }
+        const M = k.m.instanceMatrix, R = k.m.instanceColor, j = secKopya(k, M.array, R.array, X, Y, ux, uy, co, yari < 3);
+        M.updateRange.count = j * 16; R.updateRange.count = j * 3; // yalnız dolu kısım gönderilir
         k.m.count = j; M.needsUpdate = R.needsUpdate = true;
       }
     }
@@ -268,6 +282,7 @@
     setMap(map, force) {
       if (this.map === map && !force) return;
       this.map = map;
+      this.lastFrameStamp = this.frameCount = this.frameIndex = 0; this.nextQualityCheck = performance.now() + 2000; // harita kurulurken geçen süre telefonu yavaş göstermesin
       this.fx.clear();
       if (this.world) {
         this.scene.remove(this.world);
@@ -278,6 +293,8 @@
       }
       if (this.map) {
         for (const id of [...this.cars.keys()]) this.dropCar(id);
+        // Malzeme silinse de derlenmiş gölgelendirici kalsın: sayısı sınırlı, yeni turda yeniden derlemek oyunu dondurur
+        for (const p of this.gl.info.programs) if (!p.kalici) { p.kalici = true; p.usedTimes++; }
         for (const m of this.mats.values()) m.dispose(); this.mats.clear();
         for (const tex of this.textures) tex.dispose(); this.textures.clear();
       }
@@ -293,6 +310,8 @@
       if (map.kind !== 'sehir' || map.sahil) {
         const dalga = this.doku.dalga(); dalga.repeat.set(200, 200); this.textures.add(dalga);
         const su = this.parlak('su', { color: '#1d5566', roughness: 0.22, metalness: 0.1, normalMap: dalga, normalScale: new T.Vector2(0.55, 0.55), envMapIntensity: 0.9 });
+        // Denizin sisi gerçek uzaklığa göredir ve ufuk silindirinden (9000) önce tamamlanır: birleşim çizgisi görünmez
+        su.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <fog_fragment>', 'gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, smoothstep(fogNear, 8800.0, length(vViewPosition)));'); };
         const sea = this.flat(40000, 40000, su, -70); this.seaMat = su;
         sea.position.x = map.bounds.x + map.bounds.w / 2;
         sea.position.z = map.bounds.y + map.bounds.h / 2;
@@ -521,10 +540,10 @@
         if (!q.uc) sonS = q.s;
         ayak.push({ x, y, z: -90, sx: q.uc ? 40 : 15, sy: h + 72, sz: q.uc ? 40 : 15, color: '#a7a49b' }, { x, y, z: h - 34, sx: q.uc ? 90 : 46, sy: 14, sz: q.uc ? 90 : 46, color: '#8f8c84' });
       }
-      // Su çizgisinde ıslak koyu kuşak ve köpük halkası
+      // Su çizgisinde köpük halkası; ıslak bant ayağın malzemesinde
       const kopuk = [];
-      for (const q of ayak.filter(q => q.z === -90)) { kopuk.push({ x: q.x, y: q.y, z: -69.4, sx: q.sx * 4.4, sy: 1, sz: q.sx * 4.4, a: q.x % 6, color: '#ffffff' }); ayak.push({ x: q.x, y: q.y, z: -90, sx: q.sx + 0.7, sy: 31, sz: q.sx + 0.7, color: '#4b5049' }); }
-      this.many(this.ince, ayak, this.yuzey('siva', undefined, 0.2));
+      for (const q of ayak) if (q.z === -90) kopuk.push({ x: q.x, y: q.y, z: -69.4, sx: q.sx * 4.4, sy: 1, sz: q.sx * 4.4, a: q.x % 6 });
+      const am = this.doku.yuzey('siva', undefined, 0.2, -70); this.mats.set('ayak', am); this.many(this.ince, ayak, am);
       const kt = this.doku.kopuk(); this.textures.add(kt); const km = new T.MeshBasicMaterial({ map: kt, transparent: true, depthWrite: false }); this.mats.set('kopuk', km);
       const kg = new T.InstancedMesh(new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), km, Math.max(1, kopuk.length)), ko = new T.Object3D(); kg.count = kopuk.length; kg.frustumCulled = false;
       kopuk.forEach((q, i) => { ko.position.set(q.x, q.z, q.y); ko.rotation.y = q.a; ko.scale.set(q.sx, 1, q.sz); ko.updateMatrix(); kg.setMatrixAt(i, ko.matrix); }); this.world.add(kg);
@@ -568,9 +587,13 @@
       }
       if (ok.length) {
         const cv = document.createElement('canvas'); cv.width = 256; cv.height = 96; const g2 = cv.getContext('2d');
-        g2.fillStyle = '#14161c'; g2.fillRect(0, 0, 256, 96); g2.strokeStyle = isik; g2.lineWidth = 20; for (const x of [44, 116, 188]) { g2.beginPath(); g2.moveTo(x, 14); g2.lineTo(x + 32, 48); g2.lineTo(x, 82); g2.stroke(); }
+        g2.fillStyle = '#14161c'; g2.fillRect(0, 0, 256, 96); g2.strokeStyle = isik; g2.lineWidth = 20; for (const x of [44, 116, 188]) { g2.beginPath(); g2.moveTo(x, 14); g2.lineTo(x + 32, 48); g2.lineTo(x, 82); g2.stroke(); } g2.fillStyle = '#8d9298'; g2.fillRect(0, 0, 256, 3);
+        // İki ince direk levhayla aynı geometride: ek çizim çağrısı yok, rengi resmin üst şeridinden
+        const parca = [new T.PlaneGeometry(72, 27)], levha = new T.BufferGeometry();
+        for (const x of [-25, 25]) for (const a of [0, Math.PI / 2]) { const d = new T.PlaneGeometry(1.8, 26).rotateY(a).translate(x, -26.4, 0); d.attributes.uv.array.fill(0.99); parca.push(d); }
+        for (const [ad, n] of [['position', 3], ['uv', 2]]) levha.setAttribute(ad, new T.Float32BufferAttribute(parca.flatMap(q => [...q.toNonIndexed().attributes[ad].array]), n));
         const tex = new T.CanvasTexture(cv); tex.encoding = T.sRGBEncoding; this.textures.add(tex);
-        const mt = new T.MeshBasicMaterial({ map: tex, side: T.DoubleSide }), m = new T.InstancedMesh(new T.PlaneGeometry(72, 27), mt, ok.length), o = new T.Object3D(); this.mats.set('ok', mt);
+        const mt = new T.MeshBasicMaterial({ map: tex, side: T.DoubleSide }), m = new T.InstancedMesh(levha, mt, ok.length), o = new T.Object3D(); this.mats.set('ok', mt);
         // Levhanın yüzü yola, oku gidiş yönüne bakar
         ok.forEach((q, i) => { o.position.set(q.x, q.h + 27, q.y); o.rotation.set(0, -q.a + (q.s < 0 ? Math.PI : 0), 0); o.scale.set(q.s < 0 ? -1 : 1, 1, 1); o.updateMatrix(); m.setMatrixAt(i, o.matrix); });
         m.frustumCulled = false; this.world.add(m); this.oklar = { m, list: ok, mat: m.instanceMatrix.array.slice() };
@@ -684,7 +707,7 @@
       const shadow = new T.Mesh(this.yer, this.temas);
       shadow.scale.set(model.l * 1.3, 1, model.w * 1.75);
       g.add(shadow);
-      const label = tag ? this.makeTag(name, tag, model.roof + 24) : null;
+      const label = tag ? this.makeTag(name, tag, model.roof + 1.5) : null;
       if (label) g.add(label);
       this.scene.add(g);
       return { g, body, kasa, stop, boya, cam, golge, wr: model.wr, lights, shadow, label, wheels, steer: 0, a: null, v: 0, yat: 0, yatV: 0, egil: 0, egilV: 0, fren: 0, itis: 0, impactRoll: 0, prevVx: null, prevVy: 0, prevHit: 0, prevZ: 0, prevVz: 0, bodyLand: 0, camLand: 0 };
@@ -752,7 +775,7 @@
       const tex = new T.CanvasTexture(c); this.textures.add(tex);
       const s = new T.Sprite(new T.SpriteMaterial({ map: tex, transparent: true, fog: false, sizeAttenuation: false }));
       s.scale.set(w / 60 * 0.044, 0.044, 1); // uzaklıktan bağımsız sabit boy
-      s.position.y = y;
+      s.center.set(0.5, 0); s.position.y = y; // yazının altı tavana oturur, uzaklık değişse de
       return s;
     }
 
@@ -828,7 +851,7 @@
         for (const k of konan) if (Math.abs(k.x - o.adX) < (k.en + en) / 2 && Math.abs(k.y - y) < boy) y = k.y + boy;
         konan.push({ x: o.adX, y, en });
         o.adKay = (o.adKay || 0) + (y - o.adYer - (o.adKay || 0)) * ease(10, dt);
-        o.label.position.y = o.adY + o.adKay * o.adUzak / p[5];
+        o.label.position.y = o.adY + o.body.position.y + o.adKay * o.adUzak / p[5];
       }
     }
 
@@ -930,7 +953,7 @@
       if (document.hidden) { this.lastFrameStamp = 0; this.frameCount = 0; this.frameIndex = 0; return; }
       const now = performance.now();
       if (this.lastFrameStamp) {
-        const elapsed = now - this.lastFrameStamp, i = this.frameIndex;
+        const elapsed = Math.min(now - this.lastFrameStamp, 250), i = this.frameIndex; // tek uzun duraklama (sekme değişimi) ortalamayı bozmasın
         this.frameTimes[i] = elapsed;
         this.frameStamps[i] = now;
         this.frameIndex = (i + 1) % this.frameTimes.length;
@@ -947,16 +970,18 @@
       const hedef = this.hedef || 1000 / 60;
       if (avg > hedef * 1.44) {
         this.qualityWait = 0;
-        const next = Math.max(0.75, Math.round((this.dpr - 0.1) * 100) / 100);
+        // Yükseltmek yetmediyse bir sonraki deneme daha geç: çözünürlük sürekli gidip gelmesin
+        if (now - this.artAn < 15000) this.artBekle = Math.min(160000, (this.artBekle || 10000) * 2);
+        const next = Math.max(0.75, Math.round((this.dpr - (avg > hedef * 2 ? 0.25 : 0.1)) * 100) / 100);
         // Önce çözünürlük biraz düşer, yetmezse gölge kapanır
-        if (this.sun.castShadow && this.dpr <= Math.min(this.pixelCap, devicePixelRatio || 1) - 0.25 || next >= this.dpr) this.sun.castShadow = false;
+        if (this.sun.castShadow && this.dpr <= this.tam - 0.25 || next >= this.dpr) this.sun.castShadow = false;
         else this.applyDpr(next);
       } else if (avg > 0 && avg < hedef * 1.14) {
         this.qualityWait += 2000;
-        if (this.qualityWait >= 10000) {
+        if (this.qualityWait >= (this.artBekle || 10000)) {
           this.qualityWait = 0;
-          const next = Math.min(this.pixelCap, Math.round((this.dpr + 0.1) * 100) / 100);
-          if (next > this.dpr) this.applyDpr(next);
+          const next = Math.min(this.tam, Math.round((this.dpr + 0.1) * 100) / 100);
+          if (next > this.dpr) { this.artAn = now; this.applyDpr(next); }
         }
       } else this.qualityWait = 0;
     }
@@ -1040,8 +1065,16 @@
         if (map.sahil) { g.fillStyle = '#2a8a9c'; g.fillRect(0, 0, ox + 2, S); }
         for (const q of map.blocks) g.fillStyle = q.type === 'kum' ? 'rgba(230,207,156,.75)' : q.type === 'meydan' ? 'rgba(255,194,26,.35)' : 'rgba(245,241,230,.3)', g.fillRect(q.x * k + ox, q.y * k + oy, C.BLOCK * k, C.BLOCK * k);
       } else {
-        g.strokeStyle = 'rgba(245,241,230,.55)'; g.lineCap = 'round';
+        g.strokeStyle = 'rgba(245,241,230,.55)'; g.lineWidth = 1.3; // atlanan boşluk: ince soluk çizgi
+        for (const q of map.bosluk) { g.beginPath(); g.moveTo(q.x1 * k + ox, q.y1 * k + oy); g.lineTo(q.x2 * k + ox, q.y2 * k + oy); g.stroke(); }
+        g.lineCap = 'round';
         for (const q of map.caps) { g.lineWidth = Math.max(3, Math.min(q.w, 200) * k); g.beginPath(); g.moveTo(q.x1 * k + ox, q.y1 * k + oy); g.lineTo(q.x2 * k + ox + 0.01, q.y2 * k + oy); g.stroke(); }
+        if (map.mode === 'parkur') { // başlangıç: içi boş halka, bitiş: damalı kare
+          const yol = map.routes[0], b0 = yol[0], b1 = yol[yol.length - 1], u = 3 * Math.max(1, S / 140), x = b1.x * k + ox - u * 1.5, y = b1.y * k + oy - u * 1.5;
+          g.fillStyle = '#12141f'; g.strokeStyle = '#ffffff'; g.lineWidth = u * 0.6; g.beginPath(); g.arc(b0.x * k + ox, b0.y * k + oy, u * 1.2, 0, 7); g.fill(); g.stroke();
+          g.fillRect(x - 1, y - 1, u * 3 + 2, u * 3 + 2); g.fillStyle = '#ffffff';
+          for (let i = 0; i < 9; i += 2) g.fillRect(x + i % 3 * u, y + (i / 3 | 0) * u, u, u);
+        }
       }
       return this.mini = { c, S, k, ox, oy };
     }

@@ -24,8 +24,7 @@
       const side = e => { const r = yon.getBoundingClientRect(); this.touch.set(e.pointerId, e.clientX < r.left + r.width / 2 ? -1 : 1); this.paint(); };
       yon.addEventListener('pointerdown', e => { if (!this.enabled) return; e.preventDefault(); capture(yon, e.pointerId); side(e); });
       yon.addEventListener('pointermove', e => { if (this.touch.has(e.pointerId)) side(e); });
-      const releaseTurn = e => { if (this.touch.delete(e.pointerId)) this.paint(); };
-      for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) yon.addEventListener(n, releaseTurn);
+      const release = e => { if (this.touch.delete(e.pointerId) | this.pedals.delete(e.pointerId)) this.paint(); };
       // Parmak kalkmadan gazdan frene kayınca pedal değişir; araya ya da dışarı kayan son pedalda kalır
       const under = e => Object.keys(this.btns).find(k => {
         const r = this.btns[k].getBoundingClientRect();
@@ -38,9 +37,9 @@
           const old = this.pedals.get(e.pointerId), now = old && under(e);
           if (now && now !== old) { this.pedals.set(e.pointerId, now); this.paint(); }
         });
-        const up = e => { if (this.pedals.delete(e.pointerId)) this.paint(); };
-        for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(n, up);
       }
+      // Parmak düğmenin dışında kalksa da bırakılmış sayılır
+      for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) window.addEventListener(n, release, true);
       window.addEventListener('keydown', e => { if (!this.enabled || !MAP[e.code] || e.target.tagName === 'INPUT') return; this.keys.add(MAP[e.code]); this.tuslu(true); e.preventDefault(); });
       window.addEventListener('pointerdown', e => { if (e.pointerType === 'touch') this.tuslu(false); }, true);
       this.tuslu(matchMedia('(hover: hover) and (pointer: fine)').matches);

@@ -2,7 +2,7 @@
 // Bağlantı katmanı. Host telefon oyunu işletir, diğerleri ona WebRTC ile doğrudan bağlanır.
 // PeerJS sunucusu sadece iki telefonu tanıştırır.
 //
-// Oyuncu -> host:  h (merhaba)  i (kontrol)  v (araba seçimi)  p (ping)
+// Oyuncu -> host:  h (merhaba)  i (kontrol)  v (araba seçimi)  p (ping)  c (çıktım)
 // Host -> oyuncu:  w (hoş geldin)  r (oyuncu listesi)  s (durum)  q (pong)  x (kapat)  k (sesli sohbet listesi)
 (function (K) {
   'use strict';
@@ -59,6 +59,7 @@
       this.cihazlar = new Map(); // oyuncu no -> cihaz anahtarı
       this.yasak = new Set();   // odadan atılanların anahtarları
       this.susan = new Set();   // herkes için susturulan oyuncular
+      this.kopan = new Map();   // hattı yeni kopan oyuncu no -> an
       this.kilit = false;       // kilitliyken yeni oyuncu giremez
       this.code = '';
       this.input = K.NEUTRAL;
@@ -129,8 +130,8 @@
       if (!this.links.delete(link)) return;
       quiet(() => link.conn.close());
       if (link.pid) {
-        this.game.setOnline(link.pid, false);
-        this.leftAt.set(link.pid, now());
+        const p = this.game.players.get(link.pid); if (p) p.kopuk = true;
+        this.kopan.set(link.pid, now()); // hemen düşürülmez: çoğu birkaç saniyede geri gelir
       }
     }
 
@@ -145,10 +146,14 @@
       if (m.t === 'h') this.hello(link, m);
       else if (m.t === 'p') { send(link.conn, { t: 'q', at: m.at }); if (Number.isFinite(m.g)) link.ping = K.clamp(Math.round(m.g), 0, 9999); const mik = m.m === 1; if (link.mik !== mik) { link.mik = mik; if (link.pid) this.sohbetYay(); } }
       else if (!link.pid) return;
-      else if (m.t === 'i') this.game.setInput(link.pid, m.k, m.i);
+      else if (m.t === 'c') { // kendi isteğiyle çıktı: dönmesi beklenmez
+        const pid = link.pid, p = this.game.players.get(pid);
+        link.pid = 0; this.drop(link);
+        if (p) { p.cikti = true; this.game.setOnline(pid, false); this.leftAt.set(pid, now()); }
+      } else if (m.t === 'i') this.game.setInput(link.pid, m.k, m.i);
       else if (m.t === 'v') {
         // Paketler sırasız gelebilir: eski seçimi yok say
-        if (!(m.n > (link.vehN || 0))) return;
+        if (!Number.isSafeInteger(m.n) || m.n <= (link.vehN || 0)) return;
         link.vehN = m.n;
         this.game.setVeh(link.pid, m.veh);
       }
@@ -158,7 +163,7 @@
       if (link.pid) { this.welcome(link); return; }
       if (m.v !== C.PROTO) {
         this.refuse(link, 'surum');
-        if (m.v > C.PROTO && this.cb.onEski) this.cb.onEski();
+        if (typeof m.v === 'number' && m.v > C.PROTO && this.cb.onEski) this.cb.onEski();
         return;
       }
       const token = gizli(m.token), cihaz = gizli(m.cihaz);
@@ -173,9 +178,10 @@
           other.pid = 0;
           this.refuse(other, 'baska');
         }
-        this.game.setOnline(known, false);
+        const p = this.game.players.get(known);
         link.pid = known;
-        this.leftAt.delete(known);
+        this.leftAt.delete(known); this.kopan.delete(known);
+        p.kopuk = p.cikti = false; p.input = K.NEUTRAL; p.inputTick = p.since = 0; // yeni sayfa adımları baştan sayar
         this.game.setName(known, m.name);
         this.game.setVeh(known, m.veh);
         this.game.setOnline(known, true);
@@ -184,7 +190,7 @@
         this.game.makeRoomForHuman();
         if (this.game.dolu) {
           // Yer yoksa en uzun süredir kopuk olan oyuncunun yeri verilir
-          const old = this.leftAt.keys().next().value;
+          const yeni = [...this.kopan.keys()], old = [...this.leftAt.keys(), ...yeni.filter(id => cihaz && this.cihazlar.get(id) === cihaz), ...yeni][0]; // önce uzun süredir kopuk olan
           if (old === undefined) { this.refuse(link, 'dolu'); return; }
           this.forget(old);
         }
@@ -207,7 +213,7 @@
 
     // Kimin mikrofonu açık, kime ses gönderilecek. Paket kaybolabilir, saniyede bir yinelenir
     get sohbet() {
-      const l = this.peer && this.peer.id ? [[this.meId, this.peer.id, this.mik ? 1 : 0, 0, 0]] : [];
+      const l = this.code ? [[this.meId, C.ROOM_PREFIX + this.code, this.mik ? 1 : 0, 0, 0]] : []; // tanışma sunucusu kopunca peer.id boşalır
       for (const q of this.links) if (q.pid) l.push([q.pid, q.conn.peer, q.mik ? 1 : 0, this.susan.has(q.pid) ? 1 : 0, q.ping || 0]);
       return K.cleanSohbet(l);
     }
@@ -242,7 +248,7 @@
     }
 
     forget(pid) {
-      this.leftAt.delete(pid);
+      this.leftAt.delete(pid); this.kopan.delete(pid);
       this.game.remove(pid);
       for (const [tok, id] of [...this.tokens]) if (id === pid) this.tokens.delete(tok);
     }
@@ -255,6 +261,7 @@
         if (link.pid ? t - link.heard > C.PEER_TIMEOUT_MS : t - link.born > 16000) this.drop(link);
       }
       this.sohbetYay();
+      for (const [pid, at] of [...this.kopan]) if (t - at >= C.KOPMA_MS) { this.kopan.delete(pid); this.game.setOnline(pid, false); this.leftAt.set(pid, at); }
       for (const [pid, at] of [...this.leftAt]) {
         if (t - at >= C.SEAT_KEEP_MS) this.forget(pid);
       }
@@ -313,7 +320,7 @@
       }
       return {
         round: g.round, phase: g.phase, mode: g.mode, left: g.left, runnerId: g.runnerId, cap: g.cap, dnf: Math.ceil(g.dnf), solo: g.solo,
-        map: g.map, time: g.time + this.acc, el: g.elapsed + ahead, cars, dusen: g.dusenler, stale: false, ping: 0
+        map: g.map, time: g.time + this.acc, el: g.elapsed + ahead, cars, dusen: g.dusenler, kil: g.kilPaylari, stale: false, ping: 0
       };
     }
 
@@ -495,7 +502,7 @@
         this.mapSeed = m.sd;
         this.mapMode = m.md;
       }
-      const s = Object.assign({}, m, { cars: m.c.map(K.unpackCar), du: K.cleanDusen(m.du) });
+      const s = Object.assign({}, m, { cars: m.c.map(K.unpackCar), du: K.cleanDusen(m.du), kp: K.cleanKil(m.kp) });
       const prev = this.snaps[this.snaps.length - 1];
       if (prev && prev.rd !== s.rd) { this.snaps = []; this.pred = null; this.hist = []; }
       this.snaps.push(s);
@@ -569,11 +576,13 @@
         if (i >= 0) cars[i] = c; else cars.push(c);
       }
       const age = Math.max(0, (t - this.offset - s.T) / 1000);
+      // İzleyenin tahmini yok: dünya, gördüğü arabalarla aynı andan gösterilir
+      const ileriSn = me ? this.hist.length * C.TICK + this.acc : K.clamp(t - this.offset - C.INTERP_MS - s.T, -500, 150) / 1000;
       return {
         round: s.rd, phase: s.ph, mode: s.md, left: Math.max(0, s.ph === 'oyun' && s.solo && s.md === 'kovalama' ? s.tl : s.tl - Math.min(age, 1)),
         runnerId: s.ru, cap: s.cap, dnf: Number.isFinite(s.dn) ? s.dn : 0, solo: !!s.solo, map: this.map,
-        time: s.T / 1000 + this.hist.length * C.TICK + this.acc,
-        el: s.el + (s.ph === 'oyun' ? this.hist.length * C.TICK + this.acc : 0), cars, dusen: s.du,
+        time: s.T / 1000 + ileriSn,
+        el: Math.max(0, s.el + (s.ph === 'oyun' ? ileriSn : 0)), cars, dusen: s.du, kil: s.kp,
         stale: this.lost || t - this.heard > 1500, ping: this.ping
       };
     }
@@ -598,12 +607,12 @@
       });
     }
 
-    close() {
+    close(cikti) { // cikti: oyuncu kendi çıktı
       if (this.dead) return;
       this.dead = true;
       clearInterval(this.beat);
       clearTimeout(this.waiting);
-      quiet(() => this.conn && this.conn.close());
+      if (cikti) send(this.conn, { t: 'c' }); else quiet(() => this.conn && this.conn.close()); // mesaj gitsin diye hat aşağıda kapanır
       const peer = this.peer;
       setTimeout(() => quiet(() => peer && peer.destroy()), 200);
     }

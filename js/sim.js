@@ -349,7 +349,16 @@
   }
 
   // Araba burun, orta ve kuyruk dairesidir: 44 birim boy, 21 birim en. İki arabanın en yakın daireleri çarpışır
-  const UCLAR = [1, 0, -1];
+  const UCLAR = [1, 0, -1], YAKIN = { d: 0, dx: 0, dy: 0 };
+  function enYakin(a, b) {
+    const X = b.x - a.x, Y = b.y - a.y; YAKIN.d = 1e9;
+    const ax = Math.cos(a.a) * C.CAR_BOY, ay = Math.sin(a.a) * C.CAR_BOY, bx = Math.cos(b.a) * C.CAR_BOY, by = Math.sin(b.a) * C.CAR_BOY;
+    for (const s of UCLAR) for (const t of UCLAR) {
+      const u = X + bx * t - ax * s, v = Y + by * t - ay * s, k = Math.hypot(u, v);
+      if (k < YAKIN.d - 1e-9) { YAKIN.d = k; YAKIN.dx = u; YAKIN.dy = v; }
+    }
+    return YAKIN;
+  }
   // vur(a, b, aHiz, hiz): yaklaşma hızı ve a'nın bundaki payı
   function collideCars(cars, push, map, vur) {
     const min = C.CAR_EN * 2, uzak = min + C.CAR_BOY * 2;
@@ -358,12 +367,7 @@
     for (let i = 0; i < solid.length; i++) for (let j = i + 1; j < solid.length; j++) {
       const a = solid[i], b = solid[j], X = b.x - a.x, Y = b.y - a.y;
       if (X * X + Y * Y >= uzak * uzak) continue;
-      let dx = 0, dy = 0, d = 1e9;
-      const ax = Math.cos(a.a) * C.CAR_BOY, ay = Math.sin(a.a) * C.CAR_BOY, bx = Math.cos(b.a) * C.CAR_BOY, by = Math.sin(b.a) * C.CAR_BOY;
-      for (const s of UCLAR) for (const t of UCLAR) {
-        const u = X + bx * t - ax * s, v = Y + by * t - ay * s, k = Math.hypot(u, v);
-        if (k < d - 1e-9) { d = k; dx = u; dy = v; }
-      }
+      const { d, dx, dy } = enYakin(a, b);
       if (d >= min || Math.abs(yuk(a) - yuk(b)) > C.CAR_YUK) continue; // üstteki yoldan ya da havadan geçen değmez
       const nx = d > 1e-6 ? dx / d : 1, ny = d > 1e-6 ? dy / d : 0;
       const ma = K.SPECS[K.cleanVeh(a.veh)].weight, mb = K.SPECS[K.cleanVeh(b.veh)].weight, sum = ma + mb;
@@ -389,7 +393,7 @@
 
   K.cleanName = function (s) {
     // Kontrol ve yön değiştirme karakterlerini at, boşlukları topla
-    const t = String(s == null ? '' : s)
+    const t = (typeof s === 'string' ? s : typeof s === 'number' ? String(s) : '')
       .replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, '')
       .replace(/\s+/g, ' ').trim();
     return Array.from(t).slice(0, 14).join('') || 'Oyuncu';
@@ -438,6 +442,9 @@
       this.elapsed = 0;
       this.finishers = [];       // yarışta bitirenler, sumoda elenenler (sırayla)
       this.vuran = new Map();    // sumo: araba -> ona en son vuran araba ve zamanı
+      this.yakin = new Map();    // yüz yüze: yan yana gelen çift -> en az boşluk, değdiler mi
+      this.kilPay = new Map();   // oyuncu -> kaç kıl payı geçti, en son kimi
+      this.kilAn = new Map();    // çift -> son kıl payının zamanı
       this.result = null;
       this.dnf = 0;
       this.rev = 1;              // oyuncu listesi her değiştiğinde artar
@@ -446,7 +453,8 @@
     get running() { return this.phase === 'geri' || this.phase === 'oyun'; }
     get liste() { return this.pick === 'ozel' ? this.ozel : K.LISTS[this.pick] ? K.LISTS[this.pick].liste : null; }
     get tour() { return !!this.liste && !this.solo; }
-    get finale() { return this.tour && this.turn === this.liste.length; }
+    get finale() { return this.tour && this.turn >= this.liste.length; }
+    get bekler() { return this.tour && !this.finale && this.online().length < 2 && [...this.players.values()].some(p => !p.online && !p.cikti); }
     online() { return [...this.players.values()].filter(p => p.online); }
     cops() { return this.online().filter(p => p.id !== this.runnerId && p.car); }
 
@@ -533,14 +541,14 @@
       }
       else if (!p.saved || p.saved.round !== this.round) return; // yeni gelen izler, sonraki turda oynar
       else if (this.mode === 'kovalama') this.spawnCop(p);
-      else if (this.mode === 'sumo') { if (this.phase === 'geri') this.spawnSumo(); }
+      else if (this.mode === 'sumo') { if (this.phase === 'geri') this.spawnSumo(p); }
       else this.spawnRacer(p);
     }
 
     setOnline(id, on) {
       const p = this.players.get(id);
       if (!p || p.online === on) return;
-      p.online = on;
+      p.online = on; p.kopuk = false;
       // Yarışta kısa süre kopan, dönünce kaldığı kontrol noktasından devam etsin
       if (!on && p.car) p.saved = { round: this.round, cp: p.car.cp, team: p.car.team, done: p.car.done };
       p.car = null;
@@ -618,8 +626,8 @@
     }
 
     // Sumo: herkes çember üstünde eşit aralıklı, ortaya bakar
-    spawnSumo() {
-      const on = this.online();
+    spawnSumo(donen) { // donen: geri sayımda yeniden bağlanan. O sırada izleyenlere araba verilmez
+      const on = this.online().filter(p => !donen || p.car || p === donen);
       on.forEach((p, i) => {
         const a = Math.PI * 2 * i / on.length;
         // Halkada boşluğa değil, yol boyuna bakarak başlar
@@ -660,6 +668,7 @@
       this.elapsed = 0;
       this.finishers = [];
       this.vuran.clear();
+      this.yakin.clear(); this.kilPay.clear(); this.kilAn.clear();
       this.bosta = 0;
       this.dnf = 0;              // yarış: kalanların süresi, 0 ise sayaç başlamadı
       this.runnerId = 0;
@@ -726,12 +735,14 @@
     // order: [{ id, secs }] en iyiden en kötüye; secs 0 ise bitiremedi
     finishRanked(type, order) {
       const gained = {}, rows = [];
-      order.forEach((f, i) => {
+      order.forEach(f => {
         const p = this.players.get(f.id);
         if (!p) return;
-        this.give(gained, p, type === 'yaris' && !f.secs ? C.RACE_DNF : C.RANK_PTS[Math.min(i, C.RANK_PTS.length - 1)]);
+        this.give(gained, p, type === 'yaris' && !f.secs ? C.RACE_DNF : C.RANK_PTS[Math.min(rows.length, C.RANK_PTS.length - 1)]);
         const n = type === 'sumo' ? this.finishers.filter(q => q.kim === f.id).length : 0;
         if (n) this.give(gained, p, Math.min(n, C.SUMO_DUSUR_EN) * C.SUMO_DUSUR);
+        const kil = this.kilPay.get(f.id);
+        if (kil) this.give(gained, p, Math.min(kil.n, C.KIL_EN) * C.KIL_PUAN);
         rows.push([p.name + (p.bot ? ' · bot' : ''), Math.round(f.secs * 100) / 100, p.id]);
       });
       this.close({ type, order: rows, gained });
@@ -748,12 +759,17 @@
       } else if (this.phase === 'oyun') {
         this.play(dt);
       } else if (this.phase === 'sonuc') {
-        this.left -= dt;
+        this.left = Math.max(0, this.left - dt);
         // Son düşen araba havada donmasın, düşüşünü bitirsin
         for (const p of this.players.values()) if (p.car && p.car.fall > 0) K.stepCar(p.car, K.NEUTRAL, 0, this.map, dt, this.time, this.elapsed);
-        if (this.left > 0) return;
-        if (this.online().length < 2) this.toLobby();
-        else if (this.finale) { this.phase = 'podyum'; this.left = C.PODIUM; this.rev++; }
+        if (this.left > 0 || [...this.players.values()].some(p => p.kopuk)) return; // hattı yeni kopan belli olmadan tur başlamaz
+        if (!this.finale) for (const p of [...this.players.values()]) if (p.gidecek) this.remove(p.id);
+        const hepsi = [...this.players.values()];
+        if (this.finale) { this.phase = 'podyum'; this.left = C.PODIUM; this.rev++; }
+        else if (this.online().length < 2) {
+          if (this.bekler) this.left = 1; // kopan arkadaşın yeri saklı: dönerse turnuva sürer
+          else this.toLobby();
+        } else if (this.solo && !hepsi.some(p => p.score)) this.begin(); // tek başına denerken arkadaş geldi: liste baştan
         else this.startRound();
       } else if (this.phase === 'podyum') {
         this.left -= dt;
@@ -770,6 +786,7 @@
         if (inp[0] || inp[1] || inp[2]) p.sonTus = this.elapsed;
         K.stepCar(p.car, inp, K.carSpeed(this.mode, p.id === this.runnerId, cops.length), this.map, dt, this.time, this.elapsed);
       }
+      if (this.mode === 'yuzyuze') this.kilPayi(act);
       collideCars(act.map(p => p.car), this.mode === 'sumo' ? C.PUSH_SUMO : C.PUSH, this.map,
         this.mode === 'sumo' ? (a, b, aHiz, hiz) => { this.vurus(a, b, aHiz, hiz); this.vurus(b, a, hiz - aHiz, hiz); } : null);
       for (const p of act) if (!p.car.fall && !p.car.out) collideMap(p.car, this.map, this.time, this.map.kind === 'pist' ? K.bolum(this.map, p.car) : -1);
@@ -811,6 +828,32 @@
       this.finishRanked('yaris', this.finishers.concat(rest));
     }
 
+    // Kıl payı: iki hızlı araba ters yönde, değmeden ve çok yakından geçti. Çift birbirinden uzaklaşınca karar verilir
+    kilPayi(act) {
+      const yok = c => c.fall || c.ghost || c.done || c.out;
+      for (let i = 0; i < act.length; i++) for (let j = i + 1; j < act.length; j++) {
+        const p = act[i], o = act[j], a = p.car, b = o.car, key = p.id < o.id ? p.id + ':' + o.id : o.id + ':' + p.id, X = b.x - a.x, Y = b.y - a.y;
+        if (yok(a) || yok(b)) { this.yakin.delete(key); continue; }
+        let q = this.yakin.get(key);
+        if (X * X + Y * Y > 120 * 120) {
+          if (!q) continue;
+          this.yakin.delete(key);
+          if (q.bosluk <= 0 || q.bosluk > C.KIL_BOSLUK || !q.hizli || this.elapsed - this.kilAn.get(key) < C.KIL_ARA) continue;
+          this.kilAn.set(key, this.elapsed);
+          for (const [id, kim] of [[p.id, o.id], [o.id, p.id]]) this.kilPay.set(id, { n: Math.min(99, (this.kilPay.get(id) || { n: 0 }).n + 1), kim });
+          continue;
+        }
+        if (!q) this.yakin.set(key, q = { bosluk: 1e9, hizli: false });
+        const bosluk = enYakin(a, b).d - 2 * C.CAR_EN;
+        if (bosluk >= q.bosluk) continue;
+        const va = Math.hypot(a.vx, a.vy), vb = Math.hypot(b.vx, b.vy);
+        q.bosluk = bosluk;
+        q.hizli = Math.min(va, vb) >= C.KIL_HIZ && a.vx * b.vx + a.vy * b.vy < -0.7 * va * vb;
+      }
+    }
+    // [oyuncu, kaç kıl payı, en son kimi]
+    get kilPaylari() { return [...this.kilPay].map(([id, q]) => [id, q.n, q.kim]); }
+
     // Vuran, yaklaşma hızının en az üçte birini getirendir. Aynı rakibi itmeyi sürdürdükçe süre tazelenir
     vurus(kim, kime, pay, hiz) {
       if (pay * 3 < hiz) return;
@@ -850,7 +893,8 @@
         t: 's', n: this.tickNo, T: Math.round(this.time * 1000), rd: this.round, ph: this.phase,
         md: this.mode, sd: this.seed, tl: q(Math.max(0, this.left), 100), el: q(this.elapsed, 1000), ru: this.runnerId,
         cap: q(this.cap, 100), dn: Math.ceil(this.dnf), solo: this.solo ? 1 : 0, c: cars,
-        du: this.mode === 'sumo' ? this.dusenler : undefined
+        du: this.mode === 'sumo' ? this.dusenler : undefined,
+        kp: this.mode === 'yuzyuze' ? this.kilPaylari : undefined
       };
     }
 
@@ -866,6 +910,9 @@
 
   K.cleanDusen = l => !Array.isArray(l) ? [] : l.filter(q => Array.isArray(q) && Number.isInteger(q[0]) && q[0] > 0).slice(0, C.MAX_PLAYERS)
     .map(q => [q[0], Number.isInteger(q[1]) && q[1] > 0 && q[1] !== q[0] ? q[1] : 0]);
+
+  K.cleanKil = l => !Array.isArray(l) ? [] : l.filter(q => Array.isArray(q) && Number.isInteger(q[0]) && q[0] > 0 && Number.isInteger(q[1]) && q[1] > 0 && q[1] < 100).slice(0, C.MAX_PLAYERS)
+    .map(q => [q[0], q[1], Number.isInteger(q[2]) && q[2] > 0 && q[2] !== q[0] ? q[2] : 0]);
 
   // Paketteki dizi -> araba nesnesi
   K.unpackCar = a => ({

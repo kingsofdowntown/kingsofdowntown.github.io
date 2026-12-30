@@ -12,7 +12,7 @@
     TAGLINE: 'Kings of Downtown',
 
     // Ağ protokolü değişirse artır: eski sayfası açık kalan oyuncu uyarı alır.
-    PROTO: 23,
+    PROTO: 24,
     ROOM_PREFIX: 'nab-oda-v1-',
     CODE_LEN: 5,
     CODE_ALPHABET: 'ABCDEFGHJKMNPQRSTUVWXYZ23456789',
@@ -33,6 +33,7 @@
     INTERP_MS: 110,         // diğer arabalar bu kadar geçmişten çizilir (akıcılık için)
     INPUT_TIMEOUT: 90,      // bu kadar adım paket gelmezse araba gazı bırakır
     PEER_TIMEOUT_MS: 6000,  // bu süre ses çıkmayan oyuncu kopmuş sayılır
+    KOPMA_MS: 4000,         // hattı kopan bu sürede dönerse arabasını kaybetmez, tur bozulmaz
     SEAT_KEEP_MS: 60000,    // kopan oyuncunun puanı bu süre saklanır
 
     // Tur
@@ -68,6 +69,11 @@
     RACE_DNF: 5,
     STUCK_TIME: 2.5,        // duvara dayanıp kalan bu sürede kontrol noktasına döner
     F2F_LEGS: 3,            // Yüz Yüze: pist bu kadar kez baştan sona geçilir
+    KIL_BOSLUK: 15,         // Yüz Yüze: karşıdan gelenle arada kalan boşluk bundan azsa kıl payı (1,5 m)
+    KIL_HIZ: 250,           // iki araba da en az bu hızda olmalı (90 km/sa)
+    KIL_ARA: 10,            // aynı rakip bu süre geçmeden yeniden sayılmaz
+    KIL_PUAN: 5,            // kıl payı başına ek puan
+    KIL_EN: 3,              // en çok bu kadarı puan verir: geçiş başına bir tane
     CP_R: 165,
     CP_END: 320,            // uç noktalar: bitiş çizgisini geçen araba meydan ortasına en çok bu kadar uzaktır
     FALL_TIME: 0.9,         // düşen araba bu süre sonra yola döner

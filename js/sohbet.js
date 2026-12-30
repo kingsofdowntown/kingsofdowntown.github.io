@@ -30,6 +30,7 @@
       this.cagri = c => this.gelenCagri(c);
       document.addEventListener('visibilitychange', () => this.sustur());
       setInterval(() => this.adim(), 250);
+      document.addEventListener('pointerup', () => this.yenidenCal(), true); // iPhone sesi ancak dokununca açar
     }
 
     baslat(oturum) { this.kapat(); this.oturum = oturum; this.kisik.clear(); this.susum = false; }
@@ -51,24 +52,25 @@
       try {
         if (navigator.audioSession) quiet(() => { navigator.audioSession.type = 'play-and-record'; }); // iPhone oyun sesini tamamen susturmasın
         const akis = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 }, video: false });
-        if (this.oturum !== oturum || !oturum) { for (const t of akis.getTracks()) t.stop(); return; } // izin beklenirken odadan çıkmış
+        if (this.oturum !== oturum || !oturum || this.susum) { for (const t of akis.getTracks()) t.stop(); return; } // izin beklenirken odadan çıkmış ya da susturulmuş
         this.akis = akis; this.mik = true;
         for (const t of akis.getAudioTracks()) t.onended = () => { this.mikKapat(); this.cb.degisti(); this.cb.hata('Mikrofon kapandı.'); };
         this.sustur();
         oturum.setMik(true);
       } catch (e) {
         this.cb.hata(e && e.name === 'NotFoundError' ? 'Mikrofon bulunamadı.' : e && e.name === 'NotReadableError' ? 'Mikrofonu başka bir uygulama kullanıyor.' : 'Mikrofon izni verilmedi. Tarayıcının site ayarlarından açabilirsin.');
-      } finally { this.bekliyor = false; this.cb.degisti(); }
+      } finally { if (!this.akis) this.sesOturumu(); this.bekliyor = false; this.cb.degisti(); }
     }
     mikKapat() {
       if (this.akis) for (const t of this.akis.getTracks()) { t.onended = null; t.stop(); }
-      if (this.akis && navigator.audioSession) quiet(() => { navigator.audioSession.type = 'auto'; });
+      if (this.akis) this.sesOturumu();
       this.akis = null;
       if (this.mik && this.oturum) quiet(() => this.oturum.setMik(false));
       this.mik = false;
       for (const q of this.giden.values()) quiet(() => q.call && q.call.close());
       this.giden.clear();
     }
+    sesOturumu() { if (navigator.audioSession) quiet(() => { navigator.audioSession.type = 'auto'; }); }
     sustur() { if (this.akis) for (const t of this.akis.getAudioTracks()) t.enabled = !document.hidden; } // sekme arkadayken kimse dinleyemez
 
     hoparlorAyarla(ac) {
@@ -122,9 +124,9 @@
       if (susum !== !!this.susum) { this.susum = susum; if (susum) this.mikKapat(); this.cb.degisti(); this.cb.hata(susum ? 'Oda sahibi seni susturdu.' : 'Yeniden konuşabilirsin.'); }
       for (const k of [...this.gelen.keys()]) if (!l.some(q => q.peer === k && q.mik)) this.gelenBitir(k);
       for (const [k, q] of [...this.giden]) if (!l.some(x => x.peer === k)) { quiet(() => q.call && q.call.close()); this.giden.delete(k); }
+      // Tanışma sunucusu koptuysa ne aranabilir ne aranır: yalnız dinleyen de yeniden bağlanır
+      if (p && !p.destroyed && p.disconnected && !o.isHost && t - (this.tazele || 0) > 5000) { this.tazele = t; quiet(() => p.reconnect()); }
       if (this.mik && p && !p.destroyed) {
-        // Tanışma sunucusu koptuysa yeni arama yapılamaz
-        if (p.disconnected && !o.isHost && t - (this.tazele || 0) > 5000) { this.tazele = t; quiet(() => p.reconnect()); }
         if (p.open && !p.disconnected) for (const x of l) if (x.peer !== ben) this.ara(x.peer, t);
       }
       this.konusanlar(l, ben);
@@ -142,12 +144,14 @@
       if (q.call) q.call.on('error', () => {});
     }
 
+    yenidenCal() { if (this.hoparlor) for (const q of this.gelen.values()) if (q.bekle && q.ses) { q.bekle = false; quiet(() => q.ses.play().catch(() => { q.bekle = true; })); } }
+
     konusanlar(l, ben) {
+      this.yenidenCal();
       const yeni = new Set();
       const duz = alicilar => alicilar.some(r => r.track && r.track.kind === 'audio' && (r.getSynchronizationSources() || []).some(s => s.audioLevel > 0.012));
       for (const x of l) {
         const q = this.gelen.get(x.peer), pc = q && q.call.peerConnection;
-        if (q && q.bekle && q.ses && this.hoparlor) { q.bekle = false; quiet(() => q.ses.play().catch(() => { q.bekle = true; })); }
         if (pc && x.peer !== ben && quiet(() => duz(pc.getReceivers()))) (this.son = this.son || {})[x.id] = performance.now();
         if (this.son && performance.now() - this.son[x.id] < 700 && !x.sus && !this.kisik.has(x.id)) yeni.add(x.id); // kelime arasında yanıp sönmesin
       }

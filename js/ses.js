@@ -5,7 +5,7 @@
   const clamp = (n, a, b) => Math.max(a, Math.min(b, Number.isFinite(n) ? n : a));
   const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
   const files = { lastik: 'lastik.wav', carpma: 'carpma.wav' };
-  const HIZ = 24000, EN_COK = 22;
+  const HIZ = 24000, EN_COK = 22, KOMSU = 3; // KOMSU: aynı anda duyulan en çok rakip
 
   // sil: silindir, duz: ateşleme aralığının düzensizliği, hz: egzozun tınıları, pur: hışırtı, alt/ust: rölanti ve son devir
   const MOTOR = [
@@ -63,14 +63,51 @@
     return esitle(d, 0.2);
   }
 
+  // Sac, bariyer ve vites tıkırtısı: telefon hoparlörünün duyurabildiği 300 Hz üstü tınılar
+  function metal(sn, tinilar, his) {
+    const d = new Float32Array(Math.round(HIZ * sn)), rnd = zar(tinilar[0]); let a = 0;
+    for (let i = 0; i < d.length; i++) {
+      const t = i / HIZ; let s = 0; a += (rnd() * 2 - 1 - a) * 0.5;
+      for (let k = 0; k < tinilar.length; k++) s += Math.sin(6.2832 * tinilar[k] * t + k) * Math.exp(-t * (5 + k * 2) / sn) / (1 + k * 0.4);
+      d[i] = (s + a * his * Math.exp(-t * 9 / sn)) * Math.min(1, i / 24);
+    }
+    return esitle(d, 0.2);
+  }
+  function esinti() { // yandan geçen arabanın havası: kabarır, geçerken kalınlaşıp söner
+    const L = Math.round(HIZ * 0.55), d = new Float32Array(L), rnd = zar(31); let a = 0, b = 0;
+    for (let i = 0; i < L; i++) { const u = i / L, k = u < 0.4 ? 0.34 : 0.34 - 0.24 * (u - 0.4) / 0.6; a += (rnd() * 2 - 1 - a) * k; b += (a - b) * 0.03; d[i] = (a - b) * Math.sin(Math.PI * u ** 0.75) ** 2; }
+    return esitle(d, 0.2);
+  }
+  // Kısa sesler, ilk kullanımda bir kez üretilir
+  const KISA = {
+    gum: () => vurma(0.32, 62, 0.45, 0.12, 0.9), pat: () => vurma(0.09, 120, 0.5, 0.7, 2.4), vites: () => metal(0.08, [390, 640, 1080], 0.9),
+    govde: () => metal(0.2, [270, 430, 650, 940], 1.3), sac: () => metal(0.3, [330, 610, 970, 1530], 2.6), bariyer: () => metal(0.5, [430, 1020, 1730, 2610], 1.2), esinti
+  };
+  // Şiddet hesapları: ölçü birim/sn, sonuç ses düzeyi
+  K.sesInis = v => v > 45 ? 0.4 * clamp((v - 45) / 275, 0, 1) ** 0.7 : 0;
+  K.sesDarbe = dv => dv > 25 ? clamp((dv - 25) / 425, 0, 1) ** 0.6 : 0;
+  // Rakip 0,2 saniye içinde yanımdan hızla geçecekse esintinin düzeyi (dx, dy: bana göre yeri; dvx, dvy: bana göre hızı)
+  K.sesGecis = (dx, dy, dvx, dvy) => {
+    const v = Math.hypot(dvx, dvy), t = v > 140 ? -(dx * dvx + dy * dvy) / (v * v) : 0;
+    return t > 0 && t < 0.2 ? 0.34 * clamp(v / 800, 0.2, 1) * clamp(1.15 - Math.abs(dx * dvy - dy * dvx) / v / 170, 0, 1) : 0;
+  };
+  // İşaret sesleri: [Hz, süre, düzey, gecikme, biçim, son Hz]
+  const ISARET = {
+    say: [[600, 0.14, 0.12]], basla: [[1200, 0.38, 0.11]], nokta: [[880, 0.1, 0.075], [1320, 0.16, 0.075, 0.08]],
+    bitis: [[784, 0.16, 0.09], [988, 0.16, 0.09, 0.12], [1319, 0.42, 0.1, 0.24]], dusur: [[520, 0.12, 0.1, 0, 'triangle', 900], [1040, 0.22, 0.09, 0.11]],
+    dustu: [[520, 0.45, 0.1, 0, 'triangle', 170]], sira: [[720, 0.09, 0.045, 0, 'sine', 960]]
+  };
+  // Tepe yumuşatma: 0,7'ye kadar olduğu gibi, üstü 0,97'yi geçmez. Anlık çalışır, sesi kısıp açmaz
+  K.sesTepe = x => { const a = Math.abs(x); return a <= 0.7 ? x : Math.sign(x) * (0.7 + 0.27 * Math.tanh((a - 0.7) / 0.27)); };
+
   K.Ses = class {
     constructor(store) {
       this.store = store;
       this.on = store.get('ses') !== 'kapali';
       this.ctx = null; this.buffers = {}; this.uretilen = new Map(); this.loading = false;
-      this.loops = []; this.tire = null; this.siren = null; this.yol = null; this.surtme = null;
+      this.loops = []; this.tire = null; this.siren = null; this.yol = null; this.ruzgar = null; this.surtme = null;
       this.sources = 0; this.lastPhase = ''; this.lastRound = -1;
-      this.lastCount = -1; this.lastFall = false; this.lastTurbo = false; this.lastSpeed = 0; this.lastVz = 0; this.lastZ = 0; this.lastV = null; this.idle = false; this.lastHit = 0;
+      this.lastCount = -1; this.lastFall = false; this.lastTurbo = false; this.lastSpeed = 0; this.lastVz = 0; this.lastZ = 0; this.lastV = null; this.idle = false; this.lastHit = 0; this.enCp = 0; this.darbeAn = 0;
       this.duzey = { genel: 1, motor: 1, efekt: 1 };
       this.vites = 1; this.yuk = 0; this.an = 0;
       this.unlocked = false;
@@ -129,9 +166,9 @@
     // Motor ve efektler ayrı kollardan geçer, oyuncu her birini ayrı kısar
     cikis(tur) {
       if (!this.ana) {
-        const c = this.ctx.createDynamicsCompressor && this.ctx.createDynamicsCompressor(); // üst üste binen sesler çatlamasın
+        const c = this.ctx.createWaveShaper && this.ctx.createWaveShaper(); // üst üste binen sesler çatlamasın
         this.ana = this.ctx.createGain();
-        if (c) { c.threshold.value = -12; c.ratio.value = 4; this.ana.connect(c); c.connect(this.ctx.destination); } else this.ana.connect(this.ctx.destination);
+        if (c) { const on = this.ctx.createGain(); on.gain.value = 1 / 4; c.curve = Float32Array.from({ length: 4097 }, (_, i) => K.sesTepe(i / 512 - 4)); this.ana.connect(on); on.connect(c); c.connect(this.ctx.destination); } else this.ana.connect(this.ctx.destination);
         this.kol = { motor: this.ctx.createGain(), efekt: this.ctx.createGain() };
         this.kol.motor.connect(this.ana); this.kol.efekt.connect(this.ana);
         this.setDuzey(this.duzey);
@@ -172,10 +209,11 @@
       if (!this.ctx || !this.on) return;
       try {
         if (!this.loops.length) {
-          for (let i = 0; i < 3; i++) this.loops.push(Object.assign(this.kanal('', 'motor'), { veh: -1, src: [], speed: 0, rpm: 0 }));
+          for (let i = 0; i <= KOMSU; i++) this.loops.push(Object.assign(this.kanal('', 'motor'), { veh: -1, src: [], rpm: 0, id: 0, bos: 0, gecti: 0 }));
           if (this.ctx.createBuffer) {
             const g = this.doku('gurultu', gurultu);
             this.yol = this.kanal(); this.dongu(g, this.yol.giris);
+            this.ruzgar = this.kanal('bandpass'); this.dongu(g, this.ruzgar.giris);
             this.surtme = this.kanal('bandpass'); this.dongu(g, this.surtme.giris); this.ayar(this.surtme.filtre && this.surtme.filtre.frequency, 2300);
           }
         }
@@ -185,34 +223,35 @@
     // Kendi arabanda üç devir katmanı, rakipte tek katman
     motorTak(l, veh, katmanlar) {
       if (l.veh === veh) return;
-      for (const q of l.src) this.durdur(q.src);
+      for (const q of l.src) { this.durdur(q.src); q.src.disconnect(); q.g.disconnect(); }
       l.veh = veh;
       l.src = katmanlar.map(k => { const g = this.ctx.createGain(); g.gain.value = katmanlar.length > 1 ? 0 : 1; g.connect(l.giris); return { k, g, src: this.dongu(this.motor(veh, k), g) }; });
     }
     quiet() {
-      for (const l of [...this.loops, this.tire, this.siren, this.yol, this.surtme]) if (l) this.gain(l.gain, 0, 0.03);
+      for (const l of [...this.loops, this.tire, this.siren, this.yol, this.ruzgar, this.surtme]) if (l) this.gain(l.gain, 0, 0.03);
     }
-    oneShot(buffer, volume, rate, kol) {
+    oneShot(buffer, volume, rate, kol, yon) {
       if (!this.ctx || !this.on || !buffer || this.sources >= EN_COK || document.hidden) return;
       try {
-        const src = this.ctx.createBufferSource(), gain = this.ctx.createGain();
+        const src = this.ctx.createBufferSource(), gain = this.ctx.createGain(), pan = yon && this.ctx.createStereoPanner ? this.ctx.createStereoPanner() : null;
         src.buffer = buffer; src.playbackRate.value = clamp(rate || 1, 0.5, 1.8); gain.gain.value = clamp(volume, 0, 0.5);
-        src.connect(gain); gain.connect(this.cikis(kol)); src.onended = () => { this.sources = Math.max(0, this.sources - 1); };
+        src.connect(gain); if (pan) { pan.pan.value = yon; gain.connect(pan); } (pan || gain).connect(this.cikis(kol));
+        src.onended = () => { this.sources = Math.max(0, this.sources - 1); for (const q of [src, gain, pan]) if (q) q.disconnect(); };
         src.start(); this.sources++;
       } catch (e) { }
     }
-    vur(ad, volume, rate) {
-      const t = { gum: [0.32, 62, 0.45, 0.12, 0.9], vites: [0.07, 150, 0.4, 0.5, 1.2], pat: [0.09, 120, 0.5, 0.7, 2.4] }[ad];
-      if (this.ctx.createBuffer) this.oneShot(this.doku(ad, () => vurma(...t)), volume, rate, ad === 'gum' ? '' : 'motor');
+    vur(ad, volume, rate, yon) {
+      if (this.ctx && this.ctx.createBuffer) this.oneShot(this.doku(ad, KISA[ad]), volume, rate, ad === 'vites' || ad === 'pat' ? 'motor' : '', yon);
     }
-    tone(freq, length, volume, type, to) {
+    isaret(ad) { for (const [hz, sn, duzey, gec, tur, son] of ISARET[ad]) this.tone(hz, sn, duzey, tur, son, gec); }
+    tone(freq, length, volume, type, to, gec) {
       if (!this.ctx || !this.on || this.sources >= EN_COK || document.hidden) return;
       try {
-        const o = this.ctx.createOscillator(), g = this.ctx.createGain(), t = this.ctx.currentTime;
+        const o = this.ctx.createOscillator(), g = this.ctx.createGain(), t = this.ctx.currentTime + (gec || 0);
         o.type = type || 'sine'; o.frequency.setValueAtTime(freq, t);
         if (to) o.frequency.exponentialRampToValueAtTime(to, t + length);
-        g.gain.setValueAtTime(Math.min(volume, 0.09), t); g.gain.exponentialRampToValueAtTime(0.001, t + length);
-        o.connect(g); g.connect(this.cikis()); o.onended = () => { this.sources = Math.max(0, this.sources - 1); };
+        g.gain.setValueAtTime(0.001, t); g.gain.exponentialRampToValueAtTime(Math.min(volume, 0.12), t + 0.006); g.gain.exponentialRampToValueAtTime(0.001, t + length);
+        o.connect(g); g.connect(this.cikis()); o.onended = () => { this.sources = Math.max(0, this.sources - 1); o.disconnect(); g.disconnect(); };
         o.start(t); o.stop(t + length); this.sources++;
       } catch (e) { }
     }
@@ -227,8 +266,9 @@
       const yon = c => { const r = K.angDiff(Math.atan2(c.y - me.y, c.x - me.x), Number.isFinite(cameraAngle) ? cameraAngle : me.a); return clamp(Math.sin(r), -1, 1) * 0.85; };
       // Polis hırsızı haritada görmez; motorunu uzaktan ve geldiği yönden duyar
       const menzil = c => polis && c.id === v.runnerId ? 2400 : 1250;
+      const yuk = c => (c.yh || 0) + (c.z || 0); // alttaki ya da üstteki yoldan geçen yakın sayılmaz
       const rivals = v.cars.filter(c => c.id !== meId && !c.out && !c.fall)
-        .map(c => ({ c, d: dist(me, c), m: menzil(c) })).filter(q => q.d < q.m).sort((a, b) => a.d / a.m - b.d / b.m).slice(0, 2);
+        .map(c => ({ c, d: Math.hypot(dist(me, c), yuk(c) - yuk(me)), m: menzil(c) })).filter(q => q.d < q.m).sort((a, b) => a.d / a.m - b.d / b.m).slice(0, KOMSU);
       const speed = speedOf(me), yerde = !(me.z > 1 || me.vz > 1 || me.fall);
 
       const benim = this.loops[0];
@@ -251,15 +291,20 @@
           this.gain(benim.gain, 0.12 + 0.2 * yuk + 0.04 * x, 0.04);
           // Vites geçişi ve gaz kesilince egzozdan patlama
           if (v.phase === 'oyun') {
-            if (g > this.vites && bas) this.vur('vites', 0.12);
+            if (g > this.vites && bas) this.vur('vites', 0.13, 1.1 - g * 0.04);
             if (m.pat && x > 0.55 && once > 0.55 && yuk <= 0.55 && !bas) for (let i = 0; i < 3; i++) setTimeout(() => this.vur('pat', 0.05 + Math.random() * 0.07, 0.8 + Math.random() * 0.5), 60 + i * 90 * (0.7 + Math.random()));
           }
           this.vites = g;
         }
       }
       for (let i = 1; i < this.loops.length; i++) {
-        const l = this.loops[i], q = rivals[i - 1];
-        if (!q) { this.gain(l.gain, 0); continue; }
+        const l = this.loops[i]; let q = rivals.find(o => o.c.id === l.id);
+        if (!q) { // boşalan ses önce susar, sonra sıradaki arabaya geçer: araba değişirken çıtlamaz
+          if (l.id) { l.id = 0; l.bos = simdi + 0.12; this.gain(l.gain, 0, 0.02); }
+          q = simdi >= l.bos && rivals.find(o => !this.loops.some(k => k.id === o.c.id));
+          if (!q) continue;
+          l.id = q.c.id;
+        }
         const c = q.c, s = speedOf(c), oran = K.oran(c), m = MOTOR[K.cleanVeh(c.veh)], yakin = 1 - q.d / q.m;
         this.motorTak(l, K.cleanVeh(c.veh), [1]);
         const uzaklasma = ((c.vx - me.vx) * (c.x - me.x) + (c.vy - me.vy) * (c.y - me.y)) / (q.d || 1); // geçerken ses kalınlaşır
@@ -267,11 +312,13 @@
         if (l.filtre) this.ayar(l.filtre.frequency, 350 + 5200 * yakin * yakin);
         this.gain(l.gain, 0.2 * yakin ** 1.6, 0.12);
         if (l.pan) this.ayar(l.pan.pan, yon(c), 0.1);
+        const es = simdi > l.gecti && v.phase === 'oyun' && Math.abs(yuk(c) - yuk(me)) < 60 ? K.sesGecis(c.x - me.x, c.y - me.y, c.vx - me.vx, c.vy - me.vy) : 0;
+        if (es) { l.gecti = simdi + 1; this.vur('esinti', es, 0.8 + Math.hypot(c.vx - me.vx, c.vy - me.vy) / 2500, yon({ x: c.x + (c.vx - me.vx) * 0.2, y: c.y + (c.vy - me.vy) * 0.2 })); }
       }
 
       // Lastik, yol, rüzgâr
       const yumusak = yerde && v.map && K.yumusak(v.map, me.x, me.y), side = Math.abs(me.vy * Math.cos(me.a) - me.vx * Math.sin(me.a));
-      const slide = yerde && !yumusak ? clamp((side - 34) / 110, 0, 1) : 0;
+      const kayma = yerde ? clamp((side - 34) / 110, 0, 1) : 0, slide = yumusak ? 0 : kayma;
       const hardBrake = !yerde || yumusak ? 0 : el && speed > 60 ? 0.6 : gas < -0.55 && speed > 140 ? 0.12 : 0; // ABS'te lastik bağırmaz
       if (this.tire) {
         const active = Math.max(slide, hardBrake);
@@ -280,25 +327,42 @@
       }
       if (this.yol) {
         const h = clamp(speed / K.CFG.V_RACE, 0, 1.4);
-        this.gain(this.yol.gain, me.fall || me.out ? 0 : yumusak ? 0.04 + 0.16 * h : 0.13 * h * h, 0.1);
-        if (this.yol.filtre) this.ayar(this.yol.filtre.frequency, yumusak ? 700 + 900 * h : 220 + 1500 * h * h, 0.1);
+        // Çimde ve kumda lastik bağırmaz, toprak hışırdar. Havada yol susar, rüzgâr kalır
+        const kaz = yumusak ? Math.max(kayma, el && speed > 60 ? 0.6 : 0) : 0, yok = me.fall || me.out;
+        this.gain(this.yol.gain, yok || !yerde ? 0 : yumusak ? 0.04 + 0.16 * h + 0.14 * kaz : 0.13 * h * h, yerde ? 0.1 : 0.04);
+        if (this.yol.filtre) this.ayar(this.yol.filtre.frequency, yumusak ? 700 + 900 * h + 900 * kaz : 220 + 1500 * h * h, 0.1);
+        this.gain(this.ruzgar.gain, yok ? 0 : (yerde ? 0.07 : 0.11) * h * h, 0.15);
+        this.ayar(this.ruzgar.filtre && this.ruzgar.filtre.frequency, 450 + 750 * h, 0.15);
       }
       // Darbe: hızın bir anda ne kadar değiştiğine göre
       const darbe = this.lastV ? Math.hypot(me.vx - this.lastV[0], me.vy - this.lastV[1]) : 0; this.lastV = [me.vx, me.vy];
-      const vurdu = me.hit > 0 && this.lastHit <= 0.04 && darbe > 25 && darbe < 900;
-      if (vurdu) { this.oneShot(this.buffers.carpma, clamp(darbe / 700, 0.04, 0.36), 0.85 + Math.random() * 0.25); if (darbe > 90) this.vur('gum', clamp(darbe / 800, 0.08, 0.32), 0.9); }
+      const son = this.lastHit, S = K.sesDarbe(darbe);
+      // Arabaya çarpınca hit uzun başlar, bariyerde ve duvarda RUB_TIME kadar
+      const arabaya = me.hit > K.CFG.RUB_TIME && me.hit > son + 0.1, vurdu = S && darbe < 900 && simdi > this.darbeAn && (arabaya || me.hit > 0 && (son <= 0.04 || darbe > 90));
+      if (vurdu) {
+        const ray = !arabaya && v.map && v.map.kind === 'pist';
+        this.darbeAn = simdi + 0.12;
+        this.vur(ray ? 'bariyer' : 'sac', (ray ? 0.22 : arabaya ? 0.32 : 0.23) * S, 1.2 - 0.35 * S + Math.random() * 0.1);
+        if (!ray) this.oneShot(this.buffers.carpma, 0.36 * S, (arabaya ? 1.05 : 0.9) - 0.2 * S + Math.random() * 0.1);
+        if (S > 0.3) this.vur('gum', 0.42 * (S - 0.3), ray ? 1.1 : 0.9);
+      }
       if (this.surtme) this.gain(this.surtme.gain, me.hit > 0 && me.hit <= K.CFG.RUB_TIME && speed > 60 && yerde ? clamp(speed / K.CFG.V_RACE, 0.2, 1) * 0.12 : 0, 0.03);
       this.lastHit = me.hit || 0;
-      if (this.lastZ > 0 && me.z <= 0 && this.lastVz < -50 && !me.fall) this.vur('gum', clamp(-this.lastVz / 700, 0.1, 0.4));
+      const inis = this.lastZ > 0 && me.z <= 0 && !me.fall ? K.sesInis(-this.lastVz) : 0;
+      if (inis) { this.vur('gum', inis); this.vur('govde', inis, 1.2 - inis * 0.6); }
 
       const phase = v.phase || '', round = v.round || 0;
       if (phase === 'geri' && (this.lastPhase !== phase || round !== this.lastRound || Math.ceil(v.left) !== this.lastCount)) {
-        const n = Math.ceil(v.left); if (n > 0 && n <= 3) this.tone(n === 1 ? 760 : 600, 0.11, 0.055);
+        const n = Math.ceil(v.left); if (n > 0 && n <= 3) this.isaret('say');
         this.lastCount = n;
       }
-      if (me.done && !this.lastDone) { this.tone(880, 0.18, 0.06); setTimeout(() => this.tone(1120, 0.25, 0.055), 140); }
+      if (phase === 'oyun' && this.lastPhase === 'geri') this.isaret('basla');
+      // Yalnız ekranda kapısı görünen ara noktalar; düşüp dönen aynı kapıyı yeniden duymaz
+      if (round !== this.lastRound || phase !== 'oyun') this.enCp = me.cp || 0;
+      else if (me.cp > this.enCp) { this.enCp = me.cp; const q = v.map && v.map.routes && v.map.routes[me.team]; if (!me.done && q && q[me.cp] && q[me.cp].kayit) this.isaret('nokta'); }
+      if (me.done && !this.lastDone) this.isaret('bitis');
       this.lastDone = !!me.done;
-      if (me.fall && !this.lastFall) this.tone(170, 0.5, 0.07, 'triangle');
+      if (me.fall && !this.lastFall) this.isaret('dustu');
       this.lastFall = !!me.fall;
       // Turbo bandı ve rampa: hız ya da yükseliş bir anda artar
       const boost = phase === 'oyun' && (speed - this.lastSpeed > 45 || me.vz > 60 && !(this.lastVz > 0));

@@ -41,11 +41,13 @@
     return doku;
   }
 
-  function put(m, i, p, r, g, b, a) {
-    const { position, color } = m.geometry.attributes;
-    position.array.set(p, i * 12);
-    for (let k = 0; k < 4; k++) color.array.set([r, g, b, a], i * 16 + k * 4);
+  // p: 12 sayı (dört köşe), c: renk. Her karede yüzlerce kez çağrılır, yeni dizi üretmez
+  function put(m, i, p, c, a) {
+    const P = m.geometry.attributes.position.array, R = m.geometry.attributes.color.array;
+    for (let k = 0, j = i * 12; k < 12; k++) P[j + k] = p[k];
+    for (let k = i * 16, son = k + 16; k < son; k += 4) { R[k] = c[0]; R[k + 1] = c[1]; R[k + 2] = c[2]; R[k + 3] = a; }
   }
+  const KOSE = [[-1, -1], [1, -1], [1, 1], [-1, 1]], YUZ = new Float64Array(12), IZ = [0.06, 0.06, 0.08];
 
   function flush(m, n) {
     m.visible = n > 0;
@@ -180,26 +182,26 @@
       cam.updateMatrixWorld();
       const e = cam.matrixWorld.elements, rx = e[0], ry = e[1], rz = e[2], ux = e[4], uy = e[5], uz = e[6];
       const face = (x, y, z, w, h, turn) => {   // kameraya dönük dörtgen
-        const co = Math.cos(turn), si = Math.sin(turn), out = [];
-        for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
-          const a = (i * co - j * si) * w, b = (i * si + j * co) * h;
-          out.push(x + rx * a + ux * b, y + ry * a + uy * b, z + rz * a + uz * b);
+        const co = Math.cos(turn), si = Math.sin(turn);
+        for (let k = 0; k < 4; k++) {
+          const i = KOSE[k][0], j = KOSE[k][1], a = (i * co - j * si) * w, b = (i * si + j * co) * h;
+          YUZ[k * 3] = x + rx * a + ux * b; YUZ[k * 3 + 1] = y + ry * a + uy * b; YUZ[k * 3 + 2] = z + rz * a + uz * b;
         }
-        return out;
+        return YUZ;
       };
-      this.trails.forEach((p, i) => put(this.trailMesh, i, p.p, 0.06, 0.06, 0.08, p.a * Math.min(1, (p.life - p.age) / 2.5)));
+      this.trails.forEach((p, i) => put(this.trailMesh, i, p.p, IZ, p.a * Math.min(1, (p.life - p.age) / 2.5)));
       flush(this.trailMesh, this.trails.length);
       this.bits.forEach((p, i) => {
         p.vz -= p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
         if (p.z < p.floor) { p.z = p.floor; p.vz *= -0.35; }
-        put(this.bitMesh, i, face(p.x, p.z, p.y, p.size, p.size * 0.6, p.age * 9 + i), ...p.c, Math.min(1, (p.life - p.age) / p.life * 2));
+        put(this.bitMesh, i, face(p.x, p.z, p.y, p.size, p.size * 0.6, p.age * 9 + i), p.c, Math.min(1, (p.life - p.age) / p.life * 2));
       });
       flush(this.bitMesh, this.bits.length);
       if (!this.smokeMesh) return;
       this.smoke.forEach((p, i) => {
         const f = p.age / p.life, s = (5 + 21 * Math.sqrt(f)) * p.boy;
         p.x += p.vx * dt; p.y += p.vy * dt; p.z += 16 * dt;
-        put(this.smokeMesh, i, face(p.x, p.z + s * 0.5, p.y, s, s, p.turn + p.age * 0.5), ...p.c, p.a * (1 - f) * Math.min(1, p.age * 9));
+        put(this.smokeMesh, i, face(p.x, p.z + s * 0.5, p.y, s, s, p.turn + p.age * 0.5), p.c, p.a * (1 - f) * Math.min(1, p.age * 9));
       });
       flush(this.smokeMesh, this.smoke.length);
     }

@@ -48,6 +48,8 @@
   function show(id) {
     if (screen === id) return;
     if (id === 'giris') K.Telefon.birak(); else if (id === 'oyun' && screen === 'lobi') K.Telefon.basladi();
+    // Lobide açık kalan liste oyunu örtmesin, oyunda açık kalan pencere lobide durmasın
+    if (id !== 'sonuc' && !(id === 'oyun' && screen === 'sonuc')) { listeGoster(''); closeSettings(false); }
     screen = id;
     if (id === 'giris' || id === 'lobi') {
       $(id === 'giris' ? 'girisAraba' : 'lobiAraba').insertAdjacentElement('afterend', $('arabaOzellikleri'));
@@ -130,7 +132,14 @@
     layout();
   }
   let ekranHz = 0;
-  function paintSettings() {
+  // Düğmeler yeniden çizilince klavye odağı aynı düğmede kalır; o düğme gittiyse başkasına geçmez
+  function odakla(kutu, ciz) {
+    const l = () => [...kutu.querySelectorAll('button')], ad = (b, i) => b.dataset.odak || i, e = l(), i = e.indexOf(document.activeElement), k = i < 0 ? '' : ad(e[i], i);
+    ciz();
+    const b = i < 0 ? null : l().find((q, j) => ad(q, j) === k); if (b) b.focus({ preventScroll: true });
+  }
+  const paintSettings = () => odakla($('ayarEkrani'), cizSettings);
+  function cizSettings() {
     const box = $('ayarListesi');
     $('ayarSekme').replaceChildren(...Object.keys(settingGroups).map(ad => {
       const b = el('button', ad); b.type = 'button'; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(ad === ayarSekme));
@@ -190,7 +199,7 @@
       listeKey = key;
       $('kilit').hidden = !kurucu; $('affet').hidden = !(kurucu && session.yasak.size);
       if (kurucu) { $('kilit').setAttribute('aria-pressed', String(session.kilit)); $('kilit').textContent = session.kilit ? 'Kilidi aç' : 'Odayı kilitle'; }
-      $('listeSatirlar').replaceChildren(...sirali.map(([id, p]) => {
+      odakla($('listeSatirlar'), () => $('listeSatirlar').replaceChildren(...sirali.map(([id, p]) => {
         const q = ses2.get(id), ben = id === session.meId, li = el('li', null, (ben ? 'ben ' : '') + (p.online ? '' : 'yok')), ad = el('span', p.name, 'ad'), d = durum(q);
         li.dataset.id = id; li.style.setProperty('--renk', K.colorOf(id));
         const not = !p.online ? 'koptu' : p.bot ? 'bot' : [ben ? 'sen' : '', id === 1 ? 'oda sahibi' : ''].filter(Boolean).join(', ');
@@ -198,7 +207,7 @@
         if (d) ad.append(el('small', d, d === 'mikrofon açık' ? 'mik' : 'sus'));
         li.append(ad);
         if (!ben && listeHal === 'ac') {
-          const is = el('div', null, 'isler'), dugme = (yazi, cls, fn) => { const b = el('button', yazi, cls); b.type = 'button'; b.onclick = () => { fn(); paintListePanel(); }; is.append(b); };
+          const is = el('div', null, 'isler'), dugme = (yazi, cls, fn) => { const b = el('button', yazi, cls); b.type = 'button'; b.dataset.odak = id + (/^at/.test(cls) ? 'at' : 'ses'); b.onclick = () => { fn(); paintListePanel(); }; is.append(b); };
           if (!p.bot && p.online) {
             if (kurucu) dugme(q && q.sus ? 'Sesini aç' : 'Sustur', '', () => session.sustur(id, !(q && q.sus)));
             else if (!(q && q.sus)) dugme(sohbet.kisik.has(id) ? 'Sesini aç' : 'Sesini kapat', '', () => sohbet.kisayim(id, !sohbet.kisik.has(id)));
@@ -208,7 +217,7 @@
         }
         li.append(el('b'), el('em'));
         return li;
-      }));
+      })));
     }
     for (const li of $('listeSatirlar').children) {
       const id = +li.dataset.id, p = who.get(id), q = ses2.get(id), ping = q && p && p.online && !p.bot && id !== 1 ? id === session.meId ? Math.round(session.ping || q.ping) : q.ping : 0;
@@ -321,13 +330,14 @@
     return name;
   }
 
-  function end() {
+  function end(cikti) {
     listeGoster('');
-    if (session) session.close();
+    if (session) session.close(cikti === true);
     session = null;
     who = new Map();
     sohbet.kapat();
     shownKey = '';
+    gecis.round = akis.round = -1; // yeni odada turlar yine 1'den başlar
     signalOk = true;
     input.enable(false);
     keepAwake(false);
@@ -400,7 +410,7 @@
   }
 
   function leave() {
-    end();
+    end(true);
     if (invite) { invite = ''; history.replaceState(null, '', location.pathname); }
     home();
   }
@@ -537,7 +547,7 @@
     if (e.code === 'ArrowUp' || e.code === 'KeyW') hideHint('Gaz');
   });
   // Yarışta kim ne zaman nereden geçti: saniye farkı ve bitiş sırası bundan bulunur
-  const saniye = s => s.toLocaleString('tr', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  const BIR = new Intl.NumberFormat('tr', { minimumFractionDigits: 1, maximumFractionDigits: 1 }), saniye = s => BIR.format(s); // yarışta her karede yazılır, biçimleyici bir kez kurulur
   const dakika = s => Math.floor(s / 60) + ':' + (s % 60).toLocaleString('tr', { minimumIntegerDigits: 2, minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const gecis = { round: -1, iz: new Map(), bitis: new Map() };
   function yarisIzle(v) {
@@ -547,7 +557,7 @@
       const p = K.raceProgress(c, v.map);
       let l = gecis.iz.get(c.id); if (!l) gecis.iz.set(c.id, l = []);
       if (!l.length || p > l[l.length - 1][0] + 0.04) l.push([p, v.el]);
-      if (c.done && !gecis.bitis.has(c.id)) gecis.bitis.set(c.id, v.el - (c.id === session.meId || session.isHost ? 0 : C.INTERP_MS / 1000));
+      if (c.done && !gecis.bitis.has(c.id)) gecis.bitis.set(c.id, v.el - (c.id === session.meId || session.isHost || !v.cars.some(o => o.id === session.meId) ? 0 : C.INTERP_MS / 1000));
     }
   }
   // Öndeki, benim bulunduğum yerden kaç saniye önce geçti
@@ -575,7 +585,7 @@
   }
 
   // Olay akışı: kim kimi düşürdü, kim bitirdi, kim öne geçti
-  const akis = { round: -1, once: new Map(), dusen: new Set(), vurAn: 0, vurYazi: '', lider: 0, aday: 0, adayAn: 0, sira: 0, siraAn: 0 };
+  const akis = { round: -1, once: new Map(), dusen: new Set(), vurAn: 0, vurYazi: '', kil: 0, kilAn: 0, kilYazi: '', lider: 0, aday: 0, adayAn: 0, sira: 0, siraAn: 0 };
   function akisYaz(yazi, ben) {
     const b = $('akis'), d = el('div', yazi, ben ? 'ben' : '');
     b.append(d); while (b.children.length > 4) b.firstChild.remove();
@@ -587,8 +597,9 @@
     if (/\d$/.test(s)) return ad + "'" + ['ı', 'i', 'yi', 'ü', 'ü', 'i', 'yı', 'yi', 'i', 'u'][+s.slice(-1)];
     return ad + "'" + (unlu && unlu === h[h.length - 1] ? 'y' : '') + ({ a: 'ı', ı: 'ı', o: 'u', u: 'u', ö: 'ü', ü: 'ü' }[unlu] || 'i');
   }
+  const kilSayi = (v, id) => (v.kil.find(q => q[0] === id) || [0, 0])[1];
   function akisIzle(v, now) {
-    if (akis.round !== v.round) { akis.round = v.round; akis.once.clear(); akis.dusen.clear(); akis.vurAn = 0; akis.lider = akis.aday = akis.sira = 0; $('akis').replaceChildren(); }
+    if (akis.round !== v.round) { akis.round = v.round; akis.once.clear(); akis.dusen.clear(); akis.vurAn = akis.kilAn = 0; akis.kil = kilSayi(v, session.meId); akis.lider = akis.aday = akis.sira = 0; $('akis').replaceChildren(); }
     if (v.phase !== 'oyun' && v.phase !== 'sonuc' || v.solo) return;
     const ad = id => (who.get(id) || { name: '' }).name, ben = session.meId;
     // Kimin kimi düşürdüğünü host söyler
@@ -599,7 +610,13 @@
       if (kim !== ben) continue;
       const n = v.dusen.filter(q => q[1] === ben).length;
       akis.vurAn = now + 1500; akis.vurYazi = ad(id) + (n <= C.SUMO_DUSUR_EN ? ' · +' + C.SUMO_DUSUR * (isFinal() ? 2 : 1) + ' puan' : '');
-      ses.tone(720, 0.09, 0.03, 'sine', 960);
+      ses.isaret('dusur');
+    }
+    const kil = v.kil.find(q => q[0] === ben);
+    if (kil && kil[1] > akis.kil) {
+      akis.kil = kil[1]; akis.kilAn = now + 1200;
+      akis.kilYazi = [ad(kil[2]), kil[1] <= C.KIL_EN ? '+' + C.KIL_PUAN * (isFinal() ? 2 : 1) + ' puan' : ''].filter(Boolean).join(' · ');
+      ses.isaret('dusur');
     }
     for (const c of v.cars) {
       const o = akis.once.get(c.id) || { done: c.done };
@@ -613,7 +630,7 @@
     if (lider !== akis.aday) { akis.aday = lider; akis.adayAn = now; }
     else if (lider !== akis.lider && now - akis.adayAn > 1500) { if (v.el > 6) akisYaz((who.get(lider) || { name: '' }).name + ' öne geçti', lider === session.meId); akis.lider = lider; }
     if (!sira || sira === akis.sira || now - akis.siraAn < 900) return;
-    if (akis.sira && v.el > 3) { const art = sira < akis.sira, r = $('rol'); r.classList.remove('art', 'dus'); void r.offsetWidth; r.classList.add(art ? 'art' : 'dus'); if (art) ses.tone(720, 0.09, 0.03, 'sine', 960); }
+    if (akis.sira && v.el > 3) { const art = sira < akis.sira, r = $('rol'); r.classList.remove('art', 'dus'); void r.offsetWidth; r.classList.add(art ? 'art' : 'dus'); if (art) ses.isaret('sira'); }
     akis.sira = sira; akis.siraAn = now;
   }
   const isFinal = () => { const t = session.roster.tur; return !!t && t[0] === t[1]; };
@@ -679,6 +696,7 @@
         : v.mode === 'yuzyuze' ? 'Karşıdan gelenlere dikkat!' : v.mode === 'sumo' ? 'Rakibini it, platformda son sen kal!' : chase ? 'Gez, dolaş, alış' : rekor.kosu && rekor.kosu.eski ? 'Rekorun ' + dakika(rekor.kosu.eski.t) : 'Bitişe ilk sen var!';
     } else if (now < goUntil) big = 'GAZLA!';
     else if (v.phase === 'oyun' && meCar && now < akis.vurAn) { big = 'DÜŞÜRDÜN!'; small = akis.vurYazi; }
+    else if (v.phase === 'oyun' && meCar && !meCar.done && now < akis.kilAn) { big = 'KIL PAYI!'; small = akis.kilYazi; }
     else if (benBitis !== undefined && v.el - benBitis < BITIS_YAZI) {
       const sira = 1 + [...gecis.bitis].filter(q => q[0] !== meCar.id && q[1] < benBitis).length;
       top = 'BİTİŞ'; big = v.solo ? dakika(benBitis) : sira + '. OLDUN'; small = v.solo ? '' : dakika(benBitis);
@@ -688,7 +706,7 @@
     const key = top + '|' + big + '|' + small;
     if (key !== $('mesaj').dataset.k) {
       $('mesaj').dataset.k = key;
-      $('mesaj').classList.toggle('sayim', v.phase === 'geri' || now < goUntil || now < akis.vurAn);
+      $('mesaj').classList.toggle('sayim', v.phase === 'geri' || now < goUntil || now < akis.vurAn || big === 'KIL PAYI!');
       $('mesaj').replaceChildren(document.createTextNode(big));
       if (top) $('mesaj').prepend(el('small', top, 'ust'));
       if (small) $('mesaj').append(el('small', small));
@@ -697,9 +715,9 @@
   }
 
   function results(v) {
-    const r = session.roster.res, tour = session.roster.tur, left = Math.ceil(v.left), podium = v.phase === 'podyum';
+    const r = session.roster.res, tour = session.roster.tur, left = Math.max(0, Math.ceil(v.left)), podium = v.phase === 'podyum';
     const many = [...who.values()].filter(p => p.online).length > 1;
-    text('sonrasi', podium || !many ? left + ' sn içinde lobiye dönülüyor'
+    text('sonrasi', !podium && session.isHost && session.game.bekler ? 'Arkadaşının bağlantısı koptu, dönmesi bekleniyor' : podium || !many && !isFinal() ? left + ' sn içinde lobiye dönülüyor'
       : tour ? (isFinal() ? 'Sonuçlar ' : 'Sırada ' + (session.roster.liste && session.roster.liste[tour[0]] ? K.turAdi(session.roster.liste[tour[0]]) : 'yeni tur') + ', ') + left + ' sn' : 'Sonraki tur ' + left + ' sn içinde');
     if (!r) return;
     const key = v.round + ':' + v.phase;
@@ -734,8 +752,10 @@
       const sure = y < 0 ? '' : sumo ? (y ? secs(s) : '') : !s ? 'DNF' : y ? '+' + (s - ilk).toLocaleString('tr', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : dakika(s);
       const li = el('li', null, id === session.meId ? 'ben' : '');
       const n = sumo && y >= 0 ? v.dusen.filter(q => q[1] === id).length : 0;
+      const kil = !podium && r.type === 'yaris' && y >= 0 ? kilSayi(v, id) : 0;
       const got = podium ? 0 : r.gained[id];
-      li.append(el('b', tur && y < 0 ? '–' : (i + 1) + '.', 'sira'), el('span', p.name + (p.bot ? ' · bot' : '')), el('em', n ? n + ' düşürme' : sure), el('small', got ? '+' + got : ''), el('b', p.score));
+      const em = el('em', n ? n + ' düşürme' : sure); if (kil) em.prepend(el('i', kil + ' kıl payı · '));
+      li.append(el('b', tur && y < 0 ? '–' : (i + 1) + '.', 'sira'), el('span', p.name + (p.bot ? ' · bot' : '')), em, el('small', got ? '+' + got : ''), el('b', p.score));
       return li;
     }));
   }

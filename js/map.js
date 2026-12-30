@@ -336,17 +336,17 @@
   // Pist kenarına göre konum. d <= 0: güvenli alanın içinde.
   // d > 0: en yakın güvenli noktaya d kadar uzakta, (nx, ny) içeriyi gösterir. k verilirse yalnız o bölüme bakar
   K.trackEdge = function (map, x, y, margin, k) {
-    let best = null;
+    let en = Infinity, nx = 1, ny = 0;
     for (const c of k === undefined ? map.caps : map.dilim[k]) {
       const dx = c.x2 - c.x1, dy = c.y2 - c.y1, l2 = dx * dx + dy * dy;
       let t = l2 ? ((x - c.x1) * dx + (y - c.y1) * dy) / l2 : 0;
       t = t < 0 ? 0 : t > 1 ? 1 : t;
       const ex = c.x1 + dx * t - x, ey = c.y1 + dy * t - y, dist = Math.sqrt(ex * ex + ey * ey);
       const d = dist - ((c.w1 + (c.w2 - c.w1) * t) / 2 - margin);
-      if (!best || d < best.d) best = { d, nx: dist ? ex / dist : 1, ny: dist ? ey / dist : 0 };
-      if (d <= 0) return best;
+      if (d < en) { en = d; nx = dist ? ex / dist : 1; ny = dist ? ey / dist : 0; }
+      if (d <= 0) break;
     }
-    return best;
+    return { d: en, nx, ny };
   };
   K.onTrack = (map, x, y, k) => K.trackEdge(map, x, y, 0, k).d <= 0;
 

@@ -60,10 +60,11 @@
     const speed = hyp(c.vx, c.vy), q = ahead(80 + speed * 0.2);
     // Karşılıklı yarışta herkes kendi sağından gider, parkurda herkesin şeridi başka
     let off = map.mode === 'yuzyuze' ? 34 + ai.lane * 12 : ai.lane * 24;
-    const things = map.circles.map(o => {
+    const things = [], bolum = K.bolum(map, c);
+    for (const o of map.circles) {
       const d = hyp(o.x - c.x, o.y - c.y);
-      return d < 560 && Math.abs(o.k - K.bolum(map, c)) <= 1 ? Object.assign({ r: o.r }, K.circleAt(o, game.time + d / Math.max(speed, 120))) : null;
-    }).filter(Boolean);
+      if (d < 560 && Math.abs(o.k - bolum) <= 1) things.push(K.circleAt(o, game.time + d / Math.max(speed, 120)));
+    }
     if (map.mode === 'yuzyuze') for (const e of game.players.values()) if (e !== p && e.car && e.car.team !== c.team && !e.car.fall) things.push({ x: e.car.x + e.car.vx * 0.3, y: e.car.y + e.car.vy * 0.3, r: 20 });
     let close = 1e9;
     for (const o of things) {

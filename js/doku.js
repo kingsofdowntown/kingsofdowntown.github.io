@@ -52,8 +52,8 @@
       return hedef;
     }
 
-    // Yüzeyin dünyadaki yerine göre döşenen malzeme. Rengi parçanın kendi rengi verir, ayrıntıyı fotoğraf
-    yuzey(ad, opt, sat) {
+    // Yüzeyin dünyadaki yerine göre döşenen malzeme. Rengi parçanın kendi rengi verir, ayrıntıyı fotoğraf. su: bu yüksekliğin hemen üstü ıslak ve yosunlu
+    yuzey(ad, opt, sat, su) {
       const m = new T.MeshLambertMaterial(opt), ort = new T.Color(FOTO[ad][0]), pencere = !!(opt && opt.map), yol = ad === 'asfalt';
       m.onBeforeCompile = s => {
         s.uniforms.uFoto = this.foto[ad]; s.uniforms.uOrt = { value: ort }; s.uniforms.uBoy = { value: 1 / FOTO[ad][1] }; s.uniforms.uSat = { value: sat === undefined ? 0.5 : sat }; if (pencere) s.uniforms.uGok = this.gokU;
@@ -67,7 +67,7 @@
           (yol ? 'float yama = smoothstep(0.47, 0.4, texture2D(uFoto, yuv * uBoy * 0.031 + 0.37).g / uOrt.g * 0.5); ft = mix(ft, vec3(0.92), smoothstep(0.8, 0.5, fl) * (1.0 - 0.75 * yama)); ft = mix(vec3(1.0), ft, 0.72 - 0.42 * smoothstep(0.22, 0.6, dot(diffuseColor.rgb, vec3(0.333))));\n' : '');
         s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vYer; varying vec3 vYon; uniform sampler2D uFoto; uniform vec3 uOrt; uniform float uBoy; uniform float uSat;' + (pencere ? ' uniform sampler2D uGok;' : ''))
           .replace('#include <map_fragment>', pencere ? 'vec4 pen = texture2D(map, vUv);' : '')
-          .replace('#include <color_fragment>', '#include <color_fragment>\n' + foto + 'diffuseColor.rgb *= ft;' + (pencere ? '\ndiffuseColor.rgb *= mix(0.68, 1.0, smoothstep(0.0, 70.0, vYer.y));\ndiffuseColor.rgb = mix(diffuseColor.rgb, pen.rgb, max(pen.a, smoothstep(0.42, 0.58, pen.a)));' : ''));
+          .replace('#include <color_fragment>', '#include <color_fragment>\n' + foto + 'diffuseColor.rgb *= ft;' + (su === undefined ? '' : '\nfloat islak = vYer.y - (' + su.toFixed(1) + ') - 9.0 * iri - 3.0 * fl; diffuseColor.rgb *= mix(vec3(0.17, 0.21, 0.17), vec3(1.0), smoothstep(-7.0, 10.0, islak));') + (pencere ? '\ndiffuseColor.rgb *= mix(0.68, 1.0, smoothstep(0.0, 70.0, vYer.y));\ndiffuseColor.rgb = mix(diffuseColor.rgb, pen.rgb, max(pen.a, smoothstep(0.42, 0.58, pen.a)));' : ''));
         // Cam (yarı saydam işaretli) gökyüzünü yansıtır: tek resim okuması, sıyırarak bakınca güçlenir
         if (pencere) s.fragmentShader = s.fragmentShader.replace('#include <output_fragment>',
           'vec3 bk = normalize(vYer - cameraPosition), ns = normalize(vYon), ya = reflect(bk, ns); ya.y = max(ya.y, 0.03);\n' +
@@ -76,7 +76,7 @@
           '#if __VERSION__ >= 300\nvec3 gr = textureLod(uGok, gu, 2.0).rgb;\n#else\nvec3 gr = texture2D(uGok, gu).rgb;\n#endif\n' +
           'outgoingLight = mix(outgoingLight, gr * 0.92, camlik * (0.2 + 0.62 * kir * kir));\n#include <output_fragment>');
       };
-      m.customProgramCacheKey = () => 'yuzey' + pencere + yol;
+      m.customProgramCacheKey = () => 'yuzey' + pencere + yol + su;
       return m;
     }
 
@@ -114,10 +114,9 @@
           g.fillStyle = renk([214, 208, 192], u + 0.16); g.fillRect(x, y + (kul > 0.55 && h > 48 ? h * 0.16 : 0), Math.max(1.2, w * 0.16), h);                    // güneş alan yan
         g.fillStyle = renk([58, 68, 82], u + 0.14); for (let b = y + h * 0.18 + 3; b < H - 16; b += 5) if (cam) g.fillRect(x + w * 0.24, b, w * 0.68, 2.4); else for (let e = w * 0.24; e < w * 0.88; e += 3.6) g.fillRect(x + e, b, 1.8, 2.2);
       }
-      g.globalCompositeOperation = 'source-atop'; const p = g.createLinearGradient(0, H - 44, 0, H); p.addColorStop(0, 'rgba(179,182,190,0)'); p.addColorStop(1, 'rgba(179,182,190,.7)'); g.fillStyle = p; g.fillRect(0, H - 44, W, 44);
-      // Kıyı: ağaçlı sırt ve rıhtım, binalar suyun içinden çıkmasın
-      g.globalCompositeOperation = 'source-over'; for (let x = 0; x < W; x += 5) { g.fillStyle = renk([74, 88, 70], 0.34 + r() * 0.16); g.beginPath(); g.arc(x, H - 5, 4 + r() * r() * 7, 0, 6.283); g.fill(); }
-      g.fillStyle = renk([120, 114, 104], 0.3); g.fillRect(0, H - 7, W, 7); g.fillStyle = renk([60, 62, 62], 0.3); g.fillRect(0, H - 2.5, W, 2.5);
+      // Kıyı: puslu ağaç sırtı, sonra dibe doğru koyulaşan deniz pusu. En altta rengi sisle aynı, kıyı çizgisi belli olmaz
+      for (let x = 0; x < W; x += 5) { g.fillStyle = renk([74, 88, 70], 0.34 + r() * 0.16); g.beginPath(); g.arc(x, H - 9, 5 + r() * r() * 9, 0, 6.283); g.fill(); }
+      const p = g.createLinearGradient(0, H - 78, 0, H); for (const [y, s] of [[0, 0], [0.3, 0.12], [0.6, 0.42], [0.8, 0.76], [0.93, 1], [1, 1]]) p.addColorStop(y, 'rgba(' + PUS + ',' + s + ')'); g.fillStyle = p; g.fillRect(0, H - 78, W, 78);
       const t = this.doldur(c, PUS); t.wrapS = T.RepeatWrapping; return t;
     }
 
@@ -195,16 +194,25 @@
 
     // Köprü ayağının çevresindeki köpük: ortası boş, kenarı dağınık halka
     kopuk() {
-      const N = 128, c = tuval(N), g = c.getContext('2d'), r = rastgele(41);
-      for (let i = 0; i < 520; i++) { const a = r() * 6.283, d = 15 + r() * r() * 40, x = N / 2 + Math.cos(a) * d, y = N / 2 + Math.sin(a) * d; g.fillStyle = 'rgba(236,243,243,' + (0.8 * (1 - (d - 15) / 42)).toFixed(3) + ')'; g.beginPath(); g.ellipse(x, y, 2 + r() * 5, 1 + r() * 1.6, a + 1.57, 0, 6.283); g.fill(); }
-      return this.hazir(c);
+      const N = 128, c = tuval(N), g = c.getContext('2d'), d = g.createImageData(N, N), r = rastgele(41), dal = [];
+      for (let i = 0; i < 8; i++) { const a = r() * 6.283, k = 3 + i * 1.3; dal.push([Math.cos(a) * k, Math.sin(a) * k, r() * 6.283]); }
+      for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+        const X = (x + 0.5) / N * 4.4 - 2.2, Y = (y + 0.5) / N * 4.4 - 2.2, u = Math.hypot(X, Y); // u = 1: ayağın yüzü
+        let s = 0; for (const [n, k, f] of dal) s += Math.sin(X * n + Y * k + f) / 2;
+        const dantel = K.clamp01(1 - Math.abs(s) * 1.1), dip = Math.exp(-((Math.max(0, u - 0.98 - 0.06 * s) / 0.16) ** 2)), yay = K.clamp01((2.1 - u) / 1.1) ** 1.3; // dantel: köpük ağı
+        d.data.set([232, 240, 240, 255 * K.clamp01(0.5 * dip + yay * (0.16 + 0.38 * dantel))], (y * N + x) * 4);
+      }
+      g.putImageData(d, 0, 0); return this.doldur(c, [232, 240, 240]);
     }
 
     // Kenarları birleşen dalga dokusu (yüzey eğimi)
     dalga() {
       const N = 256, h = new Float32Array(N * N), d = new Uint8Array(N * N * 4), r = rastgele(23), dal = [];
       for (let i = 0; i < 26; i++) { const k = 1 + r() * 11 | 0, l = (r() * 14 | 0) - 7; dal.push([k, l, r() * 6.283, 1 / Math.hypot(k, l)]); }
-      for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { let s = 0; for (const [k, l, f, a] of dal) s += (1 - Math.abs(Math.sin((k * x + l * y) / N * Math.PI + f))) * a * (k % 2 || l % 2 ? 1 : 1); h[y * N + x] = s; }
+      // Sinüs yalnız k * x + l * y tam sayısına bağlı: önce çizelgesi çıkarılır, sonra toplanır
+      const tab = dal.map(([k, l, f, a]) => { const az = Math.min(0, l * (N - 1)), t = new Float64Array(k * (N - 1) + Math.abs(l) * (N - 1) + 1); for (let i = 0; i < t.length; i++) t[i] = (1 - Math.abs(Math.sin((i + az) / N * Math.PI + f))) * a; return { k, l, az, t }; });
+      const top = new Float64Array(N * N); for (const { k, l, az, t } of tab) for (let y = 0; y < N; y++) for (let x = 0, i = l * y - az; x < N; x++, i += k) top[y * N + x] += t[i];
+      h.set(top);
       for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
         const dx = (h[y * N + (x + 1) % N] - h[y * N + (x + N - 1) % N]) * 2.4, dy = (h[(y + 1) % N * N + x] - h[(y + N - 1) % N * N + x]) * 2.4, l = Math.hypot(dx, dy, 1), i = (y * N + x) * 4;
         d[i] = 128 - dx / l * 127; d[i + 1] = 128 - dy / l * 127; d[i + 2] = 128 + 127 / l; d[i + 3] = 255;
@@ -213,6 +221,11 @@
       return t;
     }
   };
+  // Çizilen resimler her turda aynıdır: bir kez hazırlanır, tur başında takılma olmaz. Ekran kartındaki kopya yine silinir
+  for (const ad of ['dalga', 'pencere', 'dukkan', 'yaprak', 'kopuk']) {
+    const ciz = K.Doku.prototype[ad];
+    K.Doku.prototype[ad] = function (tur) { const l = this.cizilen || (this.cizilen = new Map()), k = ad + (tur || 0); if (!l.has(k)) l.set(k, ciz.call(this, tur)); return l.get(k); };
+  }
 
   // Ağaç tepesi: beş öbek, her biri dışa bakan yaprak kartlarından. Işık yönü kartın değil öbeğin yönüdür; içi ve altı koyu
   K.agacTepesi = function () {

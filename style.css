@@ -47,10 +47,11 @@ html, body {
   background: linear-gradient(90deg, rgba(8, 10, 16, .88), rgba(8, 10, 16, .7) 26%, rgba(8, 10, 16, 0) 60%), linear-gradient(0deg, rgba(8, 10, 16, .5), rgba(8, 10, 16, 0) 24%);
 }
 #giris .kart { width: min(100%, 350px); padding: 0; background: none; border: 0; border-radius: 0; overflow: visible; }
-.surum { flex-basis: 100%; margin: 0; display: flex; align-items: center; gap: 4px; padding-left: 16px; color: var(--soluk); font-size: 13px; }
+.surum { flex-basis: 100%; margin: 0; display: flex; align-items: center; gap: 4px; color: var(--soluk); font-size: 13px; }
 .altlik { flex-wrap: wrap; }
 #guncelle { min-height: 32px; padding: 4px 8px; font-size: 13px; }
-.altlik { display: flex; gap: 8px; margin-left: -16px; }
+.altlik { display: flex; gap: 8px; }
+.altlik > .sade { min-width: 120px; min-height: 44px; background: rgba(8, 10, 16, .62); border-color: var(--cizgi); color: var(--krem); }
 .kart {
   position: relative; width: min(100%, 380px); padding: 18px; border-radius: 0; overflow: hidden; flex: none;
   background: var(--kart); border: 1px solid var(--cizgi);
@@ -67,7 +68,7 @@ h2, .ana, #ayarSekme button { text-transform: uppercase; letter-spacing: .02em; 
 button, input { font: inherit; color: inherit; border-radius: 0; }
 * { scrollbar-width: thin; scrollbar-color: rgba(245, 241, 230, .35) transparent; }
 input {
-  width: 100%; min-width: 0; min-height: 48px; padding: 0 14px; background: rgba(0, 0, 0, .35); border: 1px solid var(--cizgi);
+  width: 100%; min-width: 0; min-height: 48px; padding: 0 14px; background: rgba(0, 0, 0, .45); border: 1px solid rgba(255, 255, 255, .24);
   -webkit-user-select: text; user-select: text;
 }
 input::placeholder { color: #85858f; }
@@ -154,7 +155,7 @@ button:disabled { opacity: .5; cursor: default; }
 .lobiAlt .sade { white-space: nowrap; }
 .lobiAlt p { margin: 0; color: var(--soluk); font-weight: 600; }
 @media (orientation: portrait) {
-  #giris { align-items: stretch; padding-left: calc(20px + var(--sol)); padding-right: calc(20px + var(--sag)); gap: 10px; background: linear-gradient(0deg, rgba(8, 10, 16, .94), rgba(8, 10, 16, .82) 50%, rgba(8, 10, 16, 0) 82%, rgba(8, 10, 16, .35)); }
+  #giris { align-items: stretch; padding-left: calc(20px + var(--sol)); padding-right: calc(20px + var(--sag)); gap: 10px; background: linear-gradient(0deg, rgba(8, 10, 16, .94), rgba(8, 10, 16, .8) 48%, rgba(8, 10, 16, 0) 70%, rgba(8, 10, 16, .3)); }
   #giris::before, #giris::after { display: none; }
   #giris .kart { width: 100%; max-width: 460px; margin-top: auto; }
 }
@@ -192,6 +193,8 @@ button:disabled { opacity: .5; cursor: default; }
 #puanlar em { text-align: right; white-space: pre; font-style: normal; font-size: 14px; color: var(--soluk); font-variant-numeric: tabular-nums; }
 #sonuc .kart { width: min(100%, 460px); }
 @media (orientation: landscape) and (max-height: 520px) { #sonuc .kart { width: min(100%, 720px); gap: 6px; } #puanlar.uzun { columns: 2; column-gap: 26px; } #puanlar li { break-inside: avoid; padding: 3px 10px; } }
+#puanlar i { font-style: normal; }
+@media (orientation: landscape) and (max-height: 520px) and (max-width: 740px) { #puanlar.uzun i { display: none; } }
 #puanlar span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #puanlar small { color: var(--sari); font-weight: 700; }
 #puanlar b { min-width: 3ch; text-align: right; font-variant-numeric: tabular-nums; }
@@ -374,7 +377,7 @@ button:disabled { opacity: .5; cursor: default; }
 .ayarAlt { display: flex; gap: 10px; justify-content: space-between; flex: none; }
 .ayarAlt .ana { width: auto; min-width: 140px; }
 .ayarKart h2 { margin: 0; }
-#ayarListesi { display: flex; flex-direction: column; gap: 10px; overflow-y: auto; min-height: 0; flex: 0 1 auto; -webkit-overflow-scrolling: touch; }
+#ayarListesi { padding-bottom: 14px; -webkit-mask-image: linear-gradient(0deg, transparent, #000 22px); mask-image: linear-gradient(0deg, transparent, #000 22px); display: flex; flex-direction: column; gap: 10px; overflow-y: auto; min-height: 0; flex: 0 1 auto; -webkit-overflow-scrolling: touch; }
 @media (min-width: 560px) {
   #ayarListesi .ayarSatir { flex-direction: row; align-items: center; gap: 14px; }
   #ayarListesi .ayarSatir > .etiket { flex: 0 0 34%; }
