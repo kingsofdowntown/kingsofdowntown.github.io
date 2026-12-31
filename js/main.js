@@ -264,7 +264,7 @@
   }
   const carStats = K.OZELLIKLER;
   // Odada herkesin rengi bellidir; girişte her model başka renkte durur
-  const kartRengi = i => session && session.meId ? K.colorOf(session.meId) : K.COLORS[[0, 1, 6, 7, 9][i] || 0];
+  const kartRengi = i => session && session.meId ? K.colorOf(session.meId) : K.COLORS[[0, 1, 6, 7, 9, 3, 5, 4][i] || 0];
   const fotolar = new Map(), cizilecek = new Map(); // cizilecek: tuval -> araba
   let yeniFoto = false, peerIstendi = false;
   function foto(v, renk, w, h) {
@@ -278,6 +278,15 @@
     yeniFoto = false;
     for (const [c, i] of cizilecek) { cizilecek.delete(c); K.drawCarPreview(c, i, kartRengi(i), foto); if (yeniFoto) return; }
   }
+  // Sonuç ekranında sonraki yarışın arabası seçilir. Sıra kartlardakiyle aynıdır
+  const SIRA = [7, 5, 6, 0, 1, 2, 3, 4], sonraki = $('sonrakiAraba');
+  let sonrakiKey = '';
+  const arabaKaydir = yon => { veh = SIRA[(SIRA.indexOf(veh) + yon + SIRA.length) % SIRA.length]; store.set('araba', veh); if (session) session.setVeh(veh); sonrakiCiz(); };
+  $('arabaGeri').onclick = () => arabaKaydir(-1); $('arabaIleri').onclick = () => arabaKaydir(1);
+  function sonrakiCiz() {
+    const k = veh + '|' + kartRengi(veh); if (k === sonrakiKey) return; sonrakiKey = k;
+    $('sonrakiAd').textContent = K.VEHICLES[veh]; K.drawCarPreview($('sonrakiResim'), veh, kartRengi(veh), foto); paintCars();
+  }
   function paintCars() {
     const stats = $('arabaOzellikleri');
     for (const box of [$('girisAraba'), $('lobiAraba')]) {
@@ -287,8 +296,8 @@
     const spec = K.SPECS[veh];
     stats.lastChild.textContent = K.CEKIS[veh];
     carStats.forEach(([key, label], i) => {
-      const values = K.SPECS.map(item => item[key]), lo = Math.min(...values), hi = Math.max(...values);
-      const percent = 45 + Math.round(55 * (spec[key] - lo) / (hi - lo || 1));
+      const deger = item => key === 'guc' ? item.guc + item.accel : item[key], values = K.SPECS.map(deger), lo = Math.min(...values), hi = Math.max(...values);
+      const percent = 45 + Math.round(55 * (deger(spec) - lo) / (hi - lo || 1));
       stats.children[i].lastChild.firstChild.style.width = String(percent) + '%';
       stats.children[i].lastChild.setAttribute('aria-label', label + ': ' + percent + '%');
     });
@@ -615,6 +624,14 @@
     if (no > gecisHal.no) { gecisHal.no = no; if (no === C.F2F_LEGS) { gecisHal.an = now + 1500; ses.isaret('nokta'); } }
     return now < gecisHal.an;
   }
+  // Uçta gelen yeni arabanın adı kısa süre görünür
+  const arabaHal = { round: -1, veh: 0, an: 0 };
+  function yeniAraba(v, me, now) {
+    if (v.mode !== 'yuzyuze' || v.phase !== 'oyun' || !me || me.done) return false;
+    if (arabaHal.round !== v.round) { arabaHal.round = v.round; arabaHal.veh = me.veh; arabaHal.an = 0; }
+    if (me.veh !== arabaHal.veh) { arabaHal.veh = me.veh; arabaHal.an = now + 1300; }
+    return now < arabaHal.an;
+  }
   // Hırsız Polis: ucuz kurtulma anı ve tur sonu yazısı
   const ramak = { say: new K.Ramak(), an: 0, en: 0 }, sonAn = { round: -1, an: 0 };
   function sonAniYaz(v, thief, ad) {
@@ -717,8 +734,8 @@
       const ara = sn > 0.05 && sn < 60 && v.phase === 'oyun' ? ' · ' + (place > 1 ? 'öndekiyle ' : 'arkadakiyle ') + saniye(sn) + ' sn' : '';
       const yuz = v.mode === 'yuzyuze', gelen = yuz && meCar && v.phase === 'oyun' ? K.karsiGelen(v.cars, meCar, v.map) : { n: 0, d: 0 };
       text('rol', !meCar ? 'İZLİYORSUN' : meCar.done ? 'BİTİRDİN' : v.solo ? K.MODES[v.mode].ad.toLocaleUpperCase('tr') : place + '. SIRADASIN');
-      text('altbilgi', !meCar ? izleAlt : meCar.done && !v.solo ? (bitisSira(meCar.id) ? bitisSira(meCar.id) + '. oldun · ' : '') + v.cars.filter(c => !c.done).length + ' kişi yolda' : v.dnf ? 'Süre dolmadan bitişe var!' : yuz && gelen.n ? 'Karşıdan ' + gelen.n + ' araba · ' + Math.max(10, Math.round(gelen.d / 100) * 10) + ' m' : yuz ? 'Geçiş ' + K.gecisNo(meCar, v.map) + '/' + C.F2F_LEGS + ara : '%' + Math.floor(100 * Math.min(1, meCar.cp / total)) + ara);
-      $('altbilgi').style.color = yuz && gelen.n && !meCar.done && !v.dnf ? (meCar.team ? '#ffc21a' : '#5cc2ff') : '';
+      text('altbilgi', !meCar ? izleAlt : meCar.done && !v.solo ? (bitisSira(meCar.id) ? bitisSira(meCar.id) + '. oldun · ' : '') + v.cars.filter(c => !c.done).length + ' kişi yolda' : v.dnf ? 'Süre dolmadan bitişe var!' : yuz && gelen.n ? 'Karşıdan ' + gelen.n + ' araba · ' + Math.max(10, Math.round(gelen.d / 100) * 10) + ' m' : yuz ? 'Nokta ' + K.gecisNo(meCar, v.map) + '/' + C.F2F_LEGS + ara : '%' + Math.floor(100 * Math.min(1, meCar.cp / total)) + ara);
+      $('altbilgi').style.color = yuz && gelen.n && !meCar.done && !v.dnf ? '#ff8b80' : '';
       $('rol').style.color = '#ffc21a';
     }
     const yaris = v.mode === 'parkur' || v.mode === 'yuzyuze'; // yarışta süre ileri sayar
@@ -751,13 +768,14 @@
       const t = session.roster.tur;
       top = (t ? (isFinal() ? 'FİNAL, puanlar iki kat' : 'Tur ' + t[0] + '/' + t[1]) + ' · ' : '') + K.MODES[v.mode].ad + (v.map && v.map.ad ? ' · ' + K.haritaAdi(v.map) : '');
       small = !meCar ? 'Bu turu izliyorsun' : chase && !v.solo ? (thief ? 'Sen kaçıyorsun!' : (runner ? runner.name : 'Hırsız') + ' kaçıyor, yakala!')
-        : v.mode === 'yuzyuze' ? (meCar.team ? 'Mavi' : 'Sarı') + ' takımdasın, sağından git!' : v.mode === 'sumo' ? 'Rakibini it, platformda son sen kal!' : chase ? 'Gez, dolaş, alış' : rekor.kosu && rekor.kosu.eski ? 'Rekorun ' + dakika(rekor.kosu.eski.t) : 'Bitişe ilk sen var!';
+        : v.mode === 'yuzyuze' ? 'Sağından git, yoldan düşme!' : v.mode === 'sumo' ? 'Rakibini it, platformda son sen kal!' : chase ? 'Gez, dolaş, alış' : rekor.kosu && rekor.kosu.eski ? 'Rekorun ' + dakika(rekor.kosu.eski.t) : 'Bitişe ilk sen var!';
     } else if (now < goUntil) big = 'GAZLA!';
     else if (v.phase === 'oyun' && meCar && now < akis.vurAn) { big = 'DÜŞÜRDÜN!'; small = akis.vurYazi; }
     else if (v.phase === 'oyun' && v.mode === 'sumo' && meCar && now < elen.an) { top = 'ELENDİN'; big = sumoSira(v, meCar.id) + '. OLDUN'; small = who.has(elen.kim) ? who.get(elen.kim).name + ' düşürdü' : ''; }
     else if (v.phase === 'oyun' && v.mode === 'sumo' && now < sonIki.an) { big = 'SON İKİ!'; small = sonIki.yazi; }
     else if (v.phase === 'oyun' && meCar && !meCar.done && now < akis.kilAn) { big = 'KIL PAYI!'; small = akis.kilYazi; }
-    else if (sonGecis(v, meCar, now)) { big = 'SON GEÇİŞ!'; small = 'Karşıya ilk varan kazanır'; }
+    else if (sonGecis(v, meCar, now)) { big = 'SON NOKTA!'; small = 'Karşıya ilk varan kazanır'; }
+    else if (yeniAraba(v, meCar, now)) { top = 'YENİ ARABA'; big = K.VEHICLES[meCar.veh].toLocaleUpperCase('tr'); }
     else if (benBitis !== undefined && v.el - benBitis < BITIS_YAZI) {
       const sira = 1 + [...gecis.bitis].filter(q => q[0] !== meCar.id && q[1] < benBitis).length;
       top = 'BİTİŞ'; big = v.solo ? dakika(benBitis) : sira + '. OLDUN'; small = v.solo ? '' : dakika(benBitis);
@@ -783,6 +801,7 @@
     const many = [...who.values()].filter(p => p.online).length > 1;
     text('sonrasi', !podium && session.isHost && session.game.bekler ? 'Arkadaşının bağlantısı koptu, dönmesi bekleniyor' : podium || !many && !isFinal() ? left + ' sn içinde lobiye dönülüyor'
       : tour ? (isFinal() ? 'Sonuçlar ' : 'Sırada ' + (tour[0] + 1 === tour[1] ? 'final: ' : '') + (session.roster.liste && session.roster.liste[tour[0]] ? K.turAdi(session.roster.liste[tour[0]]) : 'yeni tur') + ' · ') + left + ' sn' : (session.roster.liste ? 'Sırada ' + K.turAdi(session.roster.liste[0]) : 'Sırada yine ' + K.MODES[v.mode].ad) + ' · ' + left + ' sn');
+    sonraki.hidden = podium || v.phase !== 'sonuc'; if (!sonraki.hidden) sonrakiCiz();
     $('birDaha').hidden = !(podium && session.isHost && session.game.tekrar);
     if (!r) return;
     const key = v.round + ':' + v.phase;

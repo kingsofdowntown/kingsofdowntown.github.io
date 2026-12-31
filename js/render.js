@@ -318,8 +318,8 @@
       S.push(() => this.doku.dalga(), () => this.doku.kopuk());
       K.VEHICLES.forEach((_, i) => S.push(() => K.carModel(i, true)));
       S.push(() => {
-        const parca = { x1: 0, y1: 0, x2: 40, y2: 0, w: 60, w1: 60, w2: 60, h1: 0, h2: 0, m1: 0, m2: 0, b1: 0.3, b2: 0.3, n1: 0, n2: 0, k: 0, s: 20 }, uc = { x1: 900, y1: 0, x2: 900, y2: 0, w: 60, w1: 60, w2: 60, h1: 0, h2: 0, b1: 0, b2: 0, k: 0, uc: true }, bas = { x: 0, y: 0, h: 0, a: 0, k: 0, cizgi: { x: 0, y: 0, a: 0 } };
-        const pist = { kind: 'pist', mode: 'parkur', seed: 0, renk: 0, caps: [parca, uc], bosluk: [], zemin: [[parca]], kemer: [bas], ramps: [], pads: [], circles: [], kuleler: [{ x: 0, y: 0, h: 9 }], routes: [[bas, bas]], bounds: { x: 0, y: 0, w: 40, h: 60 } };
+        const parca = { x1: 0, y1: 0, x2: 40, y2: 0, w: 60, w1: 60, w2: 60, h1: 0, h2: 0, m1: 0, m2: 0, b1: 0.3, b2: 0.3, n1: 0, n2: 0, k: 0, s: 20 }, uc = { x1: 900, y1: 0, x2: 900, y2: 0, w: 60, w1: 60, w2: 60, h1: 0, h2: 0, b1: 0, b2: 0, k: 0, uc: true }, bas = { x: 0, y: 0, h: 0, a: 0, k: 0, i: 0, cizgi: { x: 0, y: 0, a: 0 } };
+        const pist = { kind: 'pist', mode: 'parkur', seed: 0, renk: 0, caps: [parca, uc], bosluk: [], zemin: [[parca]], kemer: [bas], ramps: [], pads: [], circles: [], kuleler: [{ x: 0, y: 0, h: 9 }], routes: [[bas, bas]], cps: [bas], bounds: { x: 0, y: 0, w: 40, h: 60 } };
         const { map, world, oklar, gate, seaMat, kalabalik, plate, parts, sumoU, mats } = this, w = new T.Group(), gecici = new Map();
         const { siren } = this.doku; // siren ışığı yalnız şehir malzemesindedir
         try { this.map = pist; this.world = w; this.mats = gecici; this.doku.siren = false; this.deniz(pist); this.buildTrack(pist); this.buildSumo({ hole: 0.3, segments: [{ a0: 0, a1: 1 }] }); } catch (e) { console.warn(e); } finally { Object.assign(this, { map, world, oklar, gate, seaMat, kalabalik, plate, parts, sumoU, mats }); this.doku.siren = siren; } // hazırlanamayan parça ilk görüldüğünde derlenir
@@ -673,6 +673,12 @@
               const o = orta.at(s, -4, 0); if (icinde(o[0], o[2], o[1], q, 6)) continue;
               const yn = [-Math.sin(yon[i]) * s, 0, Math.cos(yon[i]) * s], ic1 = [-yn[0], 0.35, -yn[2]], r = (Math.round(q.s / 44) + k) % 2 ? ana : ikinci;
               dort(ip, 0, ic, u.at(s, -15, 0.5), v.at(s, -15, 0.5), v.at(s, -11, 0.5), u.at(s, -11, 0.5), 0, '#cfcbc0');
+              if (K.acikYan(q, s)) { // açık kenar: boyalı şerit, bariyer yok
+                dort(p, n, renk, u.at(s, -7, 0.3), v.at(s, -7, 0.3), v.at(s, 0, 0.3), u.at(s, 0, 0.3), [0, 1, 0], r);
+                dort(p, n, renk, u.at(s, 0, 0.3), v.at(s, 0, 0.3), v.at(s, 0, -16), u.at(s, 0, -16), yn, r);
+                dort(p, n, renk, u.at(s, 0, -16), v.at(s, 0, -16), v.at(0, 0, -24), u.at(0, 0, -24), [yn[0] * 0.3, -1, yn[2] * 0.3], '#5c5e63');
+                continue;
+              }
               dort(p, n, renk, u.at(s, -4, 0), v.at(s, -4, 0), v.at(s, -2, 9), u.at(s, -2, 9), ic1, r);
               dort(p, n, renk, u.at(s, -2, 9), v.at(s, -2, 9), v.at(s, 2, 9), u.at(s, 2, 9), [0, 1, 0], r);
               dort(p, n, renk, u.at(s, 2, 9), v.at(s, 2, 9), v.at(s, 2, -16), u.at(s, 2, -16), yn, r);
@@ -761,7 +767,7 @@
 
       // Başlangıç ve bitiş: damalı şerit ve üstte tak
       const tak = [], kapilar = [];
-      const uclarda = [map.routes[0][0], map.routes[0][map.routes[0].length - 1]];
+      const uclarda = [map.routes[0][0], map.routes[0].find(q => q.i === map.cps.length - 1)];
       uclarda.forEach((q, i) => {
         const { a, x, y } = q.cizgi, w = 262, k = q.k, h = K.yer(map, x, y, k).h;
         for (let s = 0; s < 2; s++) for (let t = -7; t < 7; t++) boya(x + Math.cos(a) * (s * 15 - 7) - Math.sin(a) * (t * 14.2 + 7), y + Math.sin(a) * (s * 15 - 7) + Math.cos(a) * (t * 14.2 + 7), a, 15, 14.2, (s + t) & 1 ? '#f5f1e6' : '#14161c', k);
@@ -1056,17 +1062,17 @@
       const me = carById(v.cars, meId), cam = this.cam.position;
       for (const c of v.cars) {
         const p = info(c.id), police = v.mode === 'kovalama' && c.id !== v.runnerId;
-        const tag = c.id === meId || v.vitrin ? '' : v.mode === 'yuzyuze' ? (c.team ? '#5cc2ff' : '#ffc21a') : K.colorOf(c.id);
-        const renk = p.renk || K.colorOf(c.id), key = p.veh + '|' + police + '|' + p.name + '|' + tag + '|' + renk;
+        const tag = c.id === meId || v.vitrin ? '' : K.colorOf(c.id);
+        const renk = p.renk || K.colorOf(c.id), key = c.veh + '|' + police + '|' + p.name + '|' + tag + '|' + renk;
         let o = this.cars.get(c.id);
         if (o && o.key !== key) { this.dropCar(c.id); o = null; }
-        if (!o) { o = this.makeCar(p.veh, renk, police, p.name, tag); o.key = key; this.cars.set(c.id, o); }
+        if (!o) { o = this.makeCar(c.veh, renk, police, p.name, tag); o.key = key; this.cars.set(c.id, o); }
         seen.add(c.id);
         if (o.label) {
           const toCam = Math.hypot(c.x - cam.x, c.y - cam.z), mine = me ? Math.hypot(me.x - cam.x, me.y - cam.z) : 0;
           const near = !!me && !me.out && (toCam < mine - 12 || (v.mode === 'parkur' && Math.hypot(c.x - me.x, c.y - me.y) < 42));
           // Ad ancak yaklaşınca, yavaşça belirir
-          const ara = me && !me.out ? Math.hypot(c.x - me.x, c.y - me.y) : toCam, g = v.mode === 'sumo' ? K.clamp((1500 - ara) / 200, 0, 1) : K.clamp(((v.mode === 'yuzyuze' && me && me.team !== c.team ? C.KARSI_UZAK * 0.4 : C.AD_UZAK) - ara) / 90, 0, 1);
+          const ara = me && !me.out ? Math.hypot(c.x - me.x, c.y - me.y) : toCam, g = v.mode === 'sumo' ? K.clamp((1500 - ara) / 200, 0, 1) : K.clamp(((v.mode === 'yuzyuze' ? C.KARSI_UZAK * 0.4 : C.AD_UZAK) - ara) / 90, 0, 1);
           o.label.material.opacity = g; o.label.visible = !near && toCam > 90 && g > 0.02;
           o.body.visible = Math.hypot(toCam, cam.y - c.z - (c.yh || 0) - 14) > 36; // yalnız kameranın içine girdiği araba çizilmez
         }
@@ -1392,7 +1398,7 @@
         for (const c of v.cars) {
           if (me && c.id === me.id) continue;
           if (v.mode === 'kovalama' && !v.solo && (!me || me.id === v.runnerId || c.id === v.runnerId)) continue; // haritada sadece takım arkadaşı
-          g.fillStyle = v.mode === 'kovalama' ? (c.id === v.runnerId ? '#ff4b3e' : '#8fb0ff') : v.mode === 'yuzyuze' ? (c.team ? '#5cc2ff' : '#ffc21a') : K.colorOf(c.id);
+          g.fillStyle = v.mode === 'kovalama' ? (c.id === v.runnerId ? '#ff4b3e' : '#8fb0ff') : K.colorOf(c.id);
           g.beginPath(); g.arc(X + c.x * m.k + m.ox, Y + c.y * m.k + m.oy, 3.5, 0, 7);
           if (v.mode === 'kovalama') { g.strokeStyle = '#12141f'; g.lineWidth = 2; g.stroke(); } // açık renkli adada takım arkadaşı seçilsin
           g.fill();

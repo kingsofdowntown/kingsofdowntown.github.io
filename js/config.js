@@ -12,7 +12,7 @@
     TAGLINE: 'Kings of Downtown',
 
     // Ağ protokolü değişirse artır: eski sayfası açık kalan oyuncu uyarı alır.
-    PROTO: 27,
+    PROTO: 28,
     ROOM_PREFIX: 'nab-oda-v1-',
     CODE_LEN: 5,
     CODE_ALPHABET: 'ABCDEFGHJKMNPQRSTUVWXYZ23456789',
@@ -38,7 +38,7 @@
 
     // Tur
     COUNTDOWN: 3,
-    RESULT: 8,
+    RESULT: 10,
     PODIUM: 12,             // turnuva sonu ekranı
     RANK_PTS: [100, 75, 60, 50, 40, 30, 20, 10], // Parkur, Yüz Yüze ve Sumo'da sıraya göre puan
 
@@ -67,11 +67,16 @@
     // Parkur ve Yüz Yüze
     RACE_TIME: 900,         // yarış herkes bitirince biter; bu yalnız en uç sınır
     RACE_DNF_SURE: 30,      // sürücülerin yarısı bitirince kalanlara verilen süre
+    F2F_DNF_SURE: 45,       // Yüz Yüze'de düşen geri döner, bir uçtan ötekine 18 saniye sürer
     RACE_LAST: 20,          // biri bitirdikten sonra bu süre hiç düğmeye basmayan, oyuncular bitirince de bot beklenmez
     RACE_IDLE: 120,         // kimse bitirmemişken hiç düğmeye basmayan bu kadar beklenir
     RACE_DNF: 5,
     STUCK_TIME: 2.5,        // duvara dayanıp kalan bu sürede kontrol noktasına döner
-    F2F_LEGS: 5,            // Yüz Yüze: pist bu kadar kez baştan sona geçilir
+    F2F_LEGS: 10,           // Yüz Yüze: noktalar iki uçta sırayla gelir, bu kadarını ilk toplayan kazanır
+    F2F_EN: 84,             // yolun eni: üç araba yan yana
+    F2F_BOY: 2400,          // iki uç arasındaki açık yolun boyu
+    F2F_DUS: 4,             // arabanın ortası kenarı bu kadar geçince düşer
+    F2F_HAYALET: 2.5,       // uca dönen araba bu süre çarpışmaz: orası kalabalıktır
     KIL_BOSLUK: 15,         // Yüz Yüze: karşıdan gelenle arada kalan boşluk bundan azsa kıl payı (1,5 m)
     KIL_HIZ: 250,           // iki araba da en az bu hızda olmalı (90 km/sa)
     KIL_ARA: 10,            // aynı rakip bu süre geçmeden yeniden sayılmaz
@@ -105,7 +110,7 @@
     RUB_TIME: 0.12,         // duvara sürten araba bu süre kayar
     AD_UZAK: 600,           // rakibin adı ancak bu kadar yaklaşınca görünür
 
-    // Araç farkları K.SPECS tablosundadır; son hızlar ve parkur süreleri yakın tutulur.
+    // Araç farkları K.SPECS tablosundadır.
     CAR_R: 19,              // duvara ve engele çarparken
     CAR_EN: 10.5,           // araba arabaya çarparken: yarı en
     CAR_BOY: 11.5,          // burun ve kuyruk dairelerinin ortaya uzaklığı
@@ -113,6 +118,8 @@
     V_RUNNER: 440,
     V_COP: [475, 460, 446, 440, 430, 422, 411, 408, 402, 399, 396], // polis sayısı arttıkça polis yavaşlar
     V_RACE: 528,
+    TOP_SEHIR: 0.25,        // Hırsız Polis'te son hız farkının kalan payı: araba seçimi kovalamacayı bitirmesin
+    TOP_SUMO: 0.5,
     V_PAD: 575,             // hızlandırıcının çıkaracağı en yüksek hız (207 km/sa)
     PAD_ITIS: 320,          // hızlandırıcının itişi: hız bir anda değil, üstünden geçerken artar
     V_RAMP: 440,            // rampa en az bu hızı verir, boşluk her zaman geçilir
@@ -193,7 +200,7 @@
   K.MODES = {
     kovalama: { ad: 'Hırsız Polis', bilgi: 'Bir hırsız kaçar, herkes kovalar. Süre dolana kadar dayan ya da yakala.' },
     parkur: { ad: 'Parkur', bilgi: 'Gökyüzünde kıvrılan altı pist: borular, spiraller, uzun atlayışlar. Bitişe ilk varan kazanır.' },
-    yuzyuze: { ad: 'Yüz Yüze', bilgi: 'İki takım aynı yolda karşı karşıya. 5 geçişi ilk bitiren kazanır.' },
+    yuzyuze: { ad: 'Yüz Yüze', bilgi: 'Dar yolda karşıdan gelenlere rağmen düşmeden karşıya geç. 10 noktayı ilk toplayan kazanır, her uçta araban değişir.' },
     sumo: { ad: 'Sumo', bilgi: 'Küçülen platformda birbirinizi itin. Son kalan kazanır.' }
   };
   // Turnuva: kısa turlar art arda gelir, son turda puanlar ikiye katlanır
@@ -225,15 +232,20 @@
   K.turAdi = s => { const [m, h] = s.split(':'); return K.MODES[m].ad + (h === undefined ? '' : ' · ' + K.HARITALAR[m][h]); };
 
   K.cleanCode = s => String(s || '').toUpperCase().split('').filter(c => K.CFG.CODE_ALPHABET.includes(c)).join('').slice(0, K.CFG.CODE_LEN);
-  K.VEHICLES = ['Spor', 'Kas', 'Sedan', 'SUV', 'Pikap'];
-  // Ağırlık, hızlanma, son hız, tutuş, viraj ve fren çarpanları. on: çekişin ön tekerleğe giden payı
-  K.CEKIS = ['Arkadan itiş', 'Arkadan itiş', 'Önden çekiş', 'Dört çeker', 'Arkadan itiş'];
+  // İlk beşin sırası değişmez: oyuncunun kayıtlı seçimi bu sayılardır
+  K.VEHICLES = ['Hafif Spor', 'Kas', 'Sedan', 'SUV', 'Pikap', 'Spor GT', 'Ralli Spor', 'Süper Spor'];
+  K.CEKIS = ['Arkadan itiş', 'Arkadan itiş', 'Önden çekiş', 'Dört çeker', 'Arkadan itiş', 'Arkadan itiş', 'Dört çeker', 'Arkadan itiş'];
+  // Ağırlık, kalkış, motor gücü, son hız, tutuş, viraj ve fren çarpanları. on: çekişin ön tekerleğe giden payı
+  // Sporlar yolda önde, aralarındaki fark huylarında. Ağırlar itişmede güçlü
   K.SPECS = [
-    { weight: 0.82, accel: 1.05, top: 1.00, grip: 1.08, corner: 1.01, brake: 1.06, on: 0 },
-    { weight: 1.08, accel: 1.05, top: 1.015, grip: 0.96, corner: 0.97, brake: 0.94, on: 0 },
-    { weight: 1.00, accel: 1.00, top: 1.00, grip: 1.00, corner: 1.00, brake: 1.00, on: 1 },
-    { weight: 1.28, accel: 0.94, top: 0.97, grip: 0.98, corner: 0.98, brake: 1.02, on: 0.5 },
-    { weight: 1.42, accel: 1.06, top: 0.985, grip: 0.96, corner: 0.985, brake: 0.9, on: 0 }
+    { weight: 0.78, accel: 1.02, guc: 0.97, top: 0.985, grip: 1.08, corner: 1.05, brake: 1.08, on: 0 },
+    { weight: 1.10, accel: 0.96, guc: 1.10, top: 1.00, grip: 0.95, corner: 0.955, brake: 0.93, on: 0 },
+    { weight: 1.00, accel: 0.95, guc: 0.90, top: 0.95, grip: 1.00, corner: 0.965, brake: 0.97, on: 1 },
+    { weight: 1.28, accel: 0.96, guc: 0.82, top: 0.90, grip: 1.02, corner: 0.93, brake: 0.93, on: 0.5 },
+    { weight: 1.45, accel: 0.93, guc: 0.84, top: 0.89, grip: 0.96, corner: 0.915, brake: 0.87, on: 0 },
+    { weight: 0.98, accel: 0.99, guc: 1.15, top: 1.035, grip: 0.97, corner: 1.00, brake: 1.02, on: 0 },
+    { weight: 0.96, accel: 1.20, guc: 1.04, top: 1.00, grip: 1.04, corner: 1.01, brake: 1.02, on: 0.4 },
+    { weight: 0.88, accel: 1.08, guc: 1.12, top: 1.045, grip: 0.99, corner: 1.04, brake: 1.08, on: 0 }
   ];
   K.COLORS = ['#ff4b3e', '#ffc21a', '#29c7ac', '#ff7bbd', '#9b6bff', '#ff8a1f', '#5cc2ff', '#b5e04a', '#e8e4da', '#3f6bff', '#c98a4b', '#00b86b'];
   K.colorOf = id => K.COLORS[(id - 1) % K.COLORS.length];

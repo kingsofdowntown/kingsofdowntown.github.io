@@ -16,7 +16,7 @@
     if (!box.children.length) K.VEHICLES.forEach((name, i) => {
       const b = el('button'), c = el('canvas'), d = Math.min(window.devicePixelRatio || 1, 3);
       b.type = 'button'; b.dataset.v = i; c.width = 92 * d; c.height = 48 * d;
-      b.append(c, el('span', name)); box.append(b);
+      b.append(c, el('span', name)); b.style.order = [3, 4, 5, 6, 7, 1, 2, 0][i]; box.append(b); // sporlar önde
     });
     return [...box.children];
   };
@@ -28,7 +28,7 @@
       row.append(el('span', label), track); return row;
     }), el('div', '', 'cekis'));
   };
-  K.OZELLIKLER = [['top', 'Hız'], ['accel', 'Hızlanma'], ['grip', 'Tutuş'], ['weight', 'Ağırlık']];
+  K.OZELLIKLER = [['top', 'Hız'], ['guc', 'Hızlanma'], ['grip', 'Tutuş'], ['weight', 'Ağırlık']];
 
   K.davetKodu = () => { const k = K.cleanCode(new URLSearchParams(location.search).get('oda')); return k.length === C.CODE_LEN ? k : ''; };
   K.girisYaz = davet => {

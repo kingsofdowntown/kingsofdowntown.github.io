@@ -9,37 +9,56 @@
 
   // w yarım en, wr tekerlek yarıçapı, on/arka aks yeri, alt gövdenin yerden yüksekliği
   // omuz: yan yüzeyin üst çizgisi, ust: ortadan geçen üst çizgi [x, y]
+  // ky, kz: gövdenin boy ve en katsayısı, gerçek araba sınıfının ölçüsüne getirir. wr ve lastik gerçek ölçüdür
   // cam: arka cam altı, tavan arkası, tavan önü, ön cam altı (x). direk: kapı direkleri (x)
   const CARS = K.CARS = [
-    { // Spor
-      w: 11, wr: 4.2, on: 14.8, arka: -14.4, alt: 1.9, bas: -23.6, son: 23.2, sis: 1.5,
+    { // Hafif Spor
+      ky: 0.89, kz: 0.88, w: 11, wr: 3.4, lastik: 1.35, on: 14.8, arka: -14.4, alt: 1.6, bas: -23.6, son: 23.2, sis: 1.5,
       omuz: [[-23.6, 9.7], [-14.4, 10.7], [-4, 9.7], [6, 9.1], [14.8, 9.7], [20, 8.1], [23.2, 6.6]],
       ust: [[-23.6, 10.5], [-19.5, 11.2], [-9, 13.4], [-2.5, 14.2], [2.5, 13.9], [12, 10], [17, 9.6], [23.2, 7]],
       cam: [-18.5, -6, 2, 11.6], direk: [-4.6], kapi: [8.2, -5.6]
     },
     { // Kas
-      w: 11.2, wr: 4.4, on: 16, arka: -14.8, alt: 2.2, bas: -25, son: 24.6, sis: 0.9,
+      ky: 0.875, kz: 0.87, w: 11.2, wr: 3.55, lastik: 1.35, on: 16, arka: -14.8, alt: 1.8, bas: -25, son: 24.6, sis: 0.9,
       omuz: [[-25, 10.7], [-15, 11.8], [-7, 10.9], [4, 10.6], [16, 11], [24.6, 10.1]],
       ust: [[-25, 11.3], [-20, 12.2], [-10.5, 15.7], [-5, 16.4], [-0.5, 16.2], [7.4, 12.1], [16, 12.1], [22.5, 11.5], [24.6, 10.6]],
       cam: [-19, -9.5, -0.8, 7.3], direk: [-6.8], kapi: [5.4, -7.6]
     },
     { // Sedan
-      w: 10.7, wr: 4.2, on: 15.8, arka: -15.2, alt: 2.2, bas: -24.4, son: 23.8, sis: 1.3,
+      ky: 0.845, kz: 0.88, w: 10.7, wr: 3.35, lastik: 1.15, on: 15.8, arka: -15.2, alt: 1.9, bas: -24.4, son: 23.8, sis: 1.3,
       omuz: [[-24.4, 11], [-15, 11.5], [0, 10.9], [14, 10.5], [20, 9.8], [23.8, 8.7]],
       ust: [[-24.4, 11.6], [-19.5, 12.4], [-10, 16.5], [-3.5, 17.4], [3, 17.1], [11.4, 11.8], [18, 11.1], [23.8, 9.1]],
       cam: [-19, -10, 2.6, 11.2], direk: [-3.2, -12.6], kapi: [7.6, -3.2, -12.4]
     },
     { // SUV
-      w: 11.4, wr: 4.9, on: 15.8, arka: -15.4, alt: 3.2, bas: -24.6, son: 24, sis: 1,
+      ky: 0.79, kz: 0.86, w: 11.4, wr: 3.75, lastik: 1.25, on: 15.8, arka: -15.4, alt: 2.9, arazi: true, bas: -24.6, son: 24, sis: 1,
       omuz: [[-24.6, 13.2], [0, 12.8], [15.8, 12.8], [24, 11.9]],
       ust: [[-24.6, 13.9], [-24.1, 15.6], [-22, 21], [-12, 22], [1, 21.7], [11.3, 14.2], [18, 13.8], [24, 12.4]],
       cam: [-24.3, -22, 1.6, 11], direk: [-3.4, -13.6], kapi: [7.4, -3.4, -13]
     },
     { // Pikap
-      w: 11.5, wr: 5, on: 17, arka: -16.6, alt: 3.8, bas: -26.6, son: 25.8, sis: 0.7, kasa: [-25.4, -6.4],
+      ky: 0.86, kz: 0.86, w: 11.5, wr: 4, lastik: 1.3, on: 17, arka: -16.6, alt: 3.2, arazi: true, bas: -26.6, son: 25.8, sis: 0.7, kasa: [-25.4, -6.4],
       omuz: [[-26.6, 13.8], [-6, 13.8], [17, 13.4], [25.8, 12.7]],
       ust: [[-26.6, 14.2], [-5.8, 14.2], [-5.2, 14.7], [-4.1, 21], [0, 22.2], [5.4, 21.9], [13.6, 14.8], [20, 14.5], [25.8, 13.3]],
       cam: [-5.3, -3.9, 5.8, 13.4], direk: [2.2], kapi: [9.8, 2.2, -4.6]
+    },
+    { // Spor GT: uzun kaput, geride duran kabin
+      ky: 0.88, kz: 0.87, w: 11.2, wr: 3.55, lastik: 1.4, on: 15.8, arka: -13.8, alt: 1.6, bas: -23.8, son: 24.2, sis: 1.5,
+      omuz: [[-23.8, 10.2], [-13.8, 11.4], [-5, 10.2], [5, 9.7], [15.8, 10.3], [21, 8.8], [24.2, 7.2]],
+      ust: [[-23.8, 10.9], [-20.5, 11.6], [-11, 14.1], [-5.5, 14.9], [-1, 14.6], [7.6, 10.8], [16, 10.6], [21, 9.4], [24.2, 7.6]],
+      cam: [-19.5, -8.5, -1.4, 7.2], direk: [-7], kapi: [5, -7.8]
+    },
+    { // Ralli Spor: kısa, dik arkalı
+      ky: 0.86, kz: 0.88, w: 11, wr: 3.45, lastik: 1.3, on: 14, arka: -13, alt: 2.2, bas: -21.2, son: 21.2, sis: 1.2,
+      omuz: [[-21.2, 11.4], [-13, 12], [0, 11], [12, 10.7], [17.5, 9.9], [21.2, 8.5]],
+      ust: [[-21.2, 12.2], [-20.4, 13.4], [-15.6, 16.2], [-8, 17], [0.5, 16.7], [9.6, 11.8], [15.5, 11.1], [21.2, 8.9]],
+      cam: [-20.6, -15.4, 0.4, 9.2], direk: [-4.2, -13], kapi: [6.6, -4.2]
+    },
+    { // Süper Spor: burnu yere yakın, motor kabinin arkasında
+      ky: 0.86, kz: 0.86, w: 11.7, wr: 3.5, lastik: 1.5, on: 15.4, arka: -13.8, alt: 1.4, bas: -22.4, son: 23.4, sis: 1.8,
+      omuz: [[-22.4, 10], [-13.8, 11.1], [-4, 9.6], [6, 8.6], [15.4, 9.3], [20, 7.2], [23.4, 5.3]],
+      ust: [[-22.4, 10.5], [-18, 11.3], [-7.5, 13.1], [-0.5, 13.7], [3.6, 13.3], [13.6, 9.1], [18, 8], [23.4, 5.7]],
+      cam: [-14, -4.6, 4, 13.6], direk: [-3.2], kapi: [9.6, -4.4]
     }
   ];
   const KOYU = '#14161a', PLASTIK = '#23262b', CAM = '#0a0e13', KROM = '#c9ced4', BEYAZ = '#e9ebee', ON = '#fff4dc', STOP = '#8f0b0b';
@@ -88,7 +107,7 @@
   const arkaEgim = egri([[0, -1.8], [0.27, 0], [0.67, -0.1], [0.85, -0.5], [1, -1.1]]);
 
   function yuzey(s) {
-    const omuz = egri(s.omuz), ust = egri(s.ust), R = s.wr + 0.65, tavan = Math.max(...s.ust.map(p => p[1])), boy = tavan - omuz(0);
+    const omuz = egri(s.omuz), ust = egri(s.ust), ky = s.ky, R = s.wr + 0.42, aks = s.wr / ky, tavan = Math.max(...s.ust.map(p => p[1])), boy = tavan - omuz(0);
     const en = egri([[s.bas, 0.86], [s.bas + 2.4, 0.95], [s.bas + 9, 1], [s.son - 11, 1], [s.son - 3, 0.93], [s.son, 0.82]]);
     const W = x => s.w * en(x);
     // Uçlar düz kesilmez: ortası öne taşar, altı ve üstü içeri çekilir
@@ -98,10 +117,10 @@
     };
     const zYan = (x, y, u) => {
       let z = W(x) * yanEn(u);
-      for (const a of [s.on, s.arka]) { const d = Math.hypot(x - a, y - s.wr) - R; z += 0.5 * Math.exp(-(d * d) / 2.2); } // çamurluk şişkinliği
+      for (const a of [s.on, s.arka]) { const d = Math.hypot(x - a, (y - aks) * ky) - R; z += 0.5 * Math.exp(-(d * d) / 2.2); } // çamurluk şişkinliği
       return z;
     };
-    const kemer = x => { for (const a of [s.on, s.arka]) { const d = Math.abs(x - a); if (d < R) return s.wr + Math.sqrt(R * R - d * d); } return 0; };
+    const kemer = x => { for (const a of [s.on, s.arka]) { const d = Math.abs(x - a); if (d < R) return aks + Math.sqrt(R * R - d * d) / ky; } return 0; };
     const yan = (x, u) => { const y = lerp(s.alt, omuz(x), u); return bur(x, y, zYan(x, y, u), u); };
     const uc = (on, f, u) => { const x = on ? s.son : s.bas, y = lerp(s.alt, omuz(x), u); return bur(x, y, zYan(x, y, u) * f, u); };
     const kasada = x => s.kasa && x > s.kasa[0] && x < s.kasa[1];
@@ -115,7 +134,7 @@
       return kaput.map((p, i) => [lerp(p[0], kabin[i][0], k), lerp(p[1], kabin[i][1], k)]);
     };
     const ustY = (x, z) => { const q = kesit(x); for (let i = 1; i < q.length; i++) if (z >= q[i][0]) return lerp(q[i][1], q[i - 1][1], (z - q[i][0]) / (q[i - 1][0] - q[i][0] || 1)); return q[6][1]; };
-    return { s, R, omuz, W, yan, uc, kesit, bur, kemer, zYan, kasada, ustY, tavan };
+    return { s, R, aks, omuz, W, yan, uc, kesit, bur, kemer, zYan, kasada, ustY, tavan };
   }
 
   // Yarım yüzeyi kurar, normalleri birlikte hesaplar, sonra aynalayıp malzemelere ayırır
@@ -161,16 +180,21 @@
       quad(kol[0][7], kol[1][7], r[8], r[8], 'boya', !on);
       for (let c = 1; c < 7; c++) quad(kol[c][7], kol[c + 1][7], r[8 + c], r[7 + c], 'boya', !on);
     }
-    const N = V.map(() => [0, 0, 0]);
-    for (const [a, b, c] of yuz) {
+    // Komşu yüzlerin normali ortalanır; aralarındaki açı büyükse kenar keskin kalır
+    const komsu = V.map(() => []), KES = Math.cos(34 * Math.PI / 180);
+    for (const y of yuz) {
+      const [a, b, c] = y;
       const [p, q, r] = [V[a], V[b], V[c]], u = [q[0] - p[0], q[1] - p[1], q[2] - p[2]], v = [r[0] - p[0], r[1] - p[1], r[2] - p[2]];
       const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
-      for (const i of [a, b, c]) for (let k = 0; k < 3; k++) N[i][k] += n[k];
+      const l = Math.hypot(...n); y.n = n; y.b = n.map(q => q / (l || 1)); if (l > 1e-9) for (const i of [a, b, c]) komsu[i].push(y);
     }
-    N.forEach((n, i) => { if (Math.abs(V[i][2]) < 1e-4) n[2] = 0; const l = Math.hypot(...n) || 1; for (let k = 0; k < 3; k++) n[k] /= l; });
+    const normal = (y, i) => {
+      const n = [0, 0, 0]; for (const o of komsu[i]) if (o.b[0] * y.b[0] + o.b[1] * y.b[1] + o.b[2] * y.b[2] > KES) for (let k = 0; k < 3; k++) n[k] += o.n[k];
+      if (Math.abs(V[i][2]) < 1e-4) n[2] = 0; const l = Math.hypot(...n); return l ? n.map(q => q / l) : [0, 1, 0];
+    };
     const cik = {};
-    for (const [a, b, c, m] of yuz) {
-      const o = cik[m] || (cik[m] = { p: [], n: [] });
+    for (const y of yuz) {
+      const [a, b, c, m] = y, o = cik[m] || (cik[m] = { p: [], n: [] }), N = { [a]: normal(y, a), [b]: normal(y, b), [c]: normal(y, c) };
       for (const i of [a, b, c]) { o.p.push(...V[i]); o.n.push(...N[i]); }
       for (const i of [a, c, b]) { o.p.push(V[i][0], V[i][1], -V[i][2]); o.n.push(N[i][0], N[i][1], -N[i][2]); }
     }
@@ -202,6 +226,16 @@
     liste.push([a, renk]);
   }
 
+  // Biçimi bozmadan gerçek ene ve boya getirir; normal ters oranla düzeltilir
+  function olcekle(g, ky, kz) {
+    const p = g.attributes.position, n = g.attributes.normal;
+    for (let i = 0; i < p.count; i++) {
+      p.setXYZ(i, p.getX(i), p.getY(i) * ky, p.getZ(i) * kz);
+      const x = n.getX(i), y = n.getY(i) / ky, z = n.getZ(i) / kz, l = Math.hypot(x, y, z) || 1; n.setXYZ(i, x / l, y / l, z / l);
+    }
+    return g;
+  }
+
   const cache = new Map();
   K.carModel = function (veh, police) {
     const key = veh + (police ? 'p' : '');
@@ -222,17 +256,17 @@
     detail.push([box(0, s.alt + 0.5, 0, s.son - s.bas - 6, 1, s.w * 1.5), KOYU]);
     detail.push([box((s.on + s.arka) / 2, s.alt + 3, 0, s.on - s.arka - f.R * 2 - 0.4, 5, s.w * 1.7), KOYU]);
     for (const a of [s.on, s.arka]) {
-      yama(detail, KOYU, 12, 1, (t, b) => { const q = Math.PI * t, x = a - Math.cos(q) * f.R, y = s.wr + Math.sin(q) * f.R, u = (y - s.alt) / (f.omuz(x) - s.alt); return [x, y, lerp(f.zYan(x, y, u), 3, b)]; }, [0, -1, 0], 0);
-      if (veh > 2) yama(detail, PLASTIK, 14, 1, (t, b) => {   // arazi araçlarında plastik çamurluk
-        const q = Math.PI * (t * 1.16 - 0.08), r = f.R + b * 0.95, x = a - Math.cos(q) * r, y = s.wr + Math.sin(q) * r, u = clamp((y - s.alt) / (f.omuz(x) - s.alt), 0, 1);
+      yama(detail, KOYU, 12, 1, (t, b) => { const q = Math.PI * t, x = a - Math.cos(q) * f.R, y = f.aks + Math.sin(q) * f.R / s.ky, u = (y - s.alt) / (f.omuz(x) - s.alt); return [x, y, lerp(f.zYan(x, y, u), 3, b)]; }, [0, -1, 0], 0);
+      if (s.arazi) yama(detail, PLASTIK, 14, 1, (t, b) => {   // arazi araçlarında plastik çamurluk
+        const q = Math.PI * (t * 1.16 - 0.08), r = f.R + b * 0.95, x = a - Math.cos(q) * r, y = f.aks + Math.sin(q) * r / s.ky, u = clamp((y - s.alt) / (f.omuz(x) - s.alt), 0, 1);
         return [x, y, f.zYan(x, y, u)];
       }, [0, 0, 1], 0.14);
     }
 
     // Kapı çizgileri, kollar, aynalar
-    for (const x of s.kapi) yan(detail, KOYU, x - 0.09, x + 0.09, 0.12, 1, 0.05, 1);
+    for (const x of s.kapi) yan(detail, KOYU, x - 0.05, x + 0.05, 0.12, 1, 0.04, 1);
     for (let i = 1; i < s.kapi.length; i++) {
-      yan(detail, KOYU, s.kapi[i], s.kapi[i - 1], 0.115, 0.135, 0.05, 6);
+      yan(detail, KOYU, s.kapi[i], s.kapi[i - 1], 0.118, 0.13, 0.04, 6);
       const x = s.kapi[i] + 1.8, p = f.yan(x, 0.79);
       cift(gloss, veh === 2 ? KROM : KOYU, x, p[1], p[2] + 0.15, 2.2, 0.42, 0.5);
     }
@@ -304,6 +338,38 @@
       const y = f.tavan + 0.75, z = f.kesit(-10)[3][0] - 0.3;
       for (const k of [-1, 1]) { gloss.push([box(-10.5, y, z * k, 20, 0.4, 0.55), '#7f868d']); for (const x of [-20, -10.5, -1]) detail.push([box(x, y - 0.6, z * k, 1.2, 1.2, 0.5), KOYU]); }
       paint.push([new T.BoxGeometry(2.2, 0.4, 13).rotateZ(0.1).translate(-22.2, 21.15, 0), '#ffffff']);
+    } else if (veh === 5) {
+      izgara(0.56, 0.2, 0.62, 4, '#2b2f35');
+      far(0.985, 0.66, 0.66, 0.86, 5.2); uc(true, glow, ON, 0.96, 0.68, 0.68, 0.72, 0.2); mercek(0.84, 0.78, 0.4); mercek(0.74, 0.78, 0.4);
+      uc(true, detail, KOYU, 0.94, 0.66, 0.12, 0.4); uc(true, detail, PLASTIK, 1, 0, -0.03, 0.06, 0.6);
+      uc(false, gloss, '#1a0506', 0.985, 0, 0.7, 0.86); uc(false, stop, STOP, 0.97, 0, 0.75, 0.8, 0.2); yan(stop, STOP, s.bas + 0.1, s.bas + 3, 0.76, 0.81, 0.12);
+      uc(false, detail, KOYU, 0.9, 0, 0.02, 0.3); for (const z of [2, 4.6]) cift(detail, PLASTIK, s.bas - 0.3, s.alt + 1, z, 1.8, 1.7, 0.22);
+      egzoz(6.6, 0.8); plaka(false, 0.5);
+      yama(detail, KOYU, 3, 2, (a, b) => f.yan(lerp(8.4, 10.2, a), lerp(0.42, 0.68, b)), [0, 0, 1], 0.12);   // ön çamurluk arkasındaki hava çıkışı
+      for (const k of [-1, 1]) for (const x of [10.5, 12]) detail.push([box(x, f.ustY(x, 3.6) + 0.12, 3.6 * k, 0.9, 0.16, 2.6), KOYU]);
+      paint.push([new T.BoxGeometry(2.6, 0.4, 17.4).rotateZ(-0.3).translate(s.bas + 1.6, 11.9, 0), '#ffffff']);
+      yan(detail, KOYU, -8.6, 10.2, -0.04, 0.05, 0.42, 5);
+    } else if (veh === 6) {
+      izgara(0.5, 0.18, 0.66, 4, '#2b2f35');
+      far(0.985, 0.58, 0.6, 0.86, 3.6); uc(true, glow, ON, 0.96, 0.6, 0.79, 0.83, 0.2); mercek(0.8, 0.71, 0.55);
+      uc(true, detail, KOYU, 0.92, 0.62, 0.12, 0.42); mercek(0.77, 0.27, 0.5); uc(true, detail, PLASTIK, 1, 0, -0.03, 0.08, 0.7);
+      uc(false, gloss, '#250607', 0.985, 0.62, 0.62, 0.94); uc(false, stop, STOP, 0.96, 0.66, 0.68, 0.84, 0.2); yan(stop, STOP, s.bas + 0.1, s.bas + 2, 0.7, 0.86, 0.14);
+      uc(false, detail, KOYU, 0.94, 0, 0.02, 0.32); egzoz(5.6, 0.8); plaka(false, 0.55);
+      paint.push([top(11.6, 11.7, 0, 3.4, 1, 3.6), '#ffffff']); detail.push([box(14.4, 12, 0, 0.7, 0.8, 5), KOYU]); // kaput hava girişi
+      for (const z of [-6.4, 6.4]) detail.push([box(-19.6, 15.9, z, 1.6, 3, 0.4), KOYU]);
+      paint.push([new T.BoxGeometry(4.4, 0.4, 17.6).rotateZ(-0.1).translate(-20.4, 17.4, 0), '#ffffff']); cift(detail, KOYU, -20.4, 17.2, 8.8, 4.6, 1.8, 0.25);
+      for (const a of [s.on, s.arka]) cift(detail, PLASTIK, a - f.R - 0.4, 2.6, s.w * 0.86, 0.3, 3, 3); // paçalık
+      yan(detail, KOYU, s.arka + f.R, s.on - f.R, -0.04, 0.06, 0.45, 5);
+    } else if (veh === 7) {
+      far(0.985, 0.52, 0.8, 0.94, 4.6); uc(true, glow, ON, 0.96, 0.54, 0.89, 0.93, 0.2);
+      uc(true, detail, KOYU, 0.95, 0.5, 0.12, 0.6); uc(true, detail, KOYU, 0.4, 0, 0.1, 0.4); uc(true, detail, PLASTIK, 1, 0, -0.05, 0.08, 0.9);
+      uc(false, detail, KOYU, 0.97, 0, 0.44, 0.92); uc(false, stop, STOP, 0.97, 0, 0.82, 0.87, 0.2); yan(stop, STOP, s.bas + 0.1, s.bas + 2, 0.83, 0.88, 0.12);
+      uc(false, detail, KOYU, 0.95, 0, -0.02, 0.34); for (const z of [1.4, 3.6, 5.8, 8]) cift(detail, PLASTIK, s.bas - 0.6, s.alt + 1.3, z, 2.6, 2.4, 0.22);
+      gloss.push([boru(0.95, 1.8).rotateZ(Math.PI / 2).translate(s.bas - 0.4, 6.4, 1.3), KROM], [boru(0.95, 1.8).rotateZ(Math.PI / 2).translate(s.bas - 0.4, 6.4, -1.3), KROM]);
+      yama(detail, KOYU, 4, 2, (a, b) => f.yan(lerp(-9.4, -4.8, a), lerp(0.16 + 0.34 * a, 0.8, b)), [0, 0, 1], 0.14); // motorun yan hava girişi
+      yan(detail, KOYU, -8.8, 10, -0.05, 0.07, 0.5, 5);
+      for (const x of [-7.6, -9.4, -11.2, -13]) detail.push([new T.BoxGeometry(1, 0.16, 8.6).rotateZ(0.34).translate(x, f.ustY(x, 1) + 0.22, 0), KOYU]);
+      detail.push([new T.BoxGeometry(3, 0.35, 18.4).rotateZ(-0.1).translate(s.bas + 1.2, 12.3, 0), KOYU]); for (const z of [-5, 5]) detail.push([box(s.bas + 1.6, 11.4, z, 1.6, 1.8, 0.4), KOYU]);
     } else {
       izgara(0.62, 0.42, 0.9, 5, '#8d949c');
       far(0.985, 0.66, 0.5, 0.88, 2.6); uc(true, glow, ON, 0.95, 0.68, 0.52, 0.57, 0.2); mercek(0.82, 0.72, 0.75);
@@ -321,22 +387,22 @@
       // Beyaz kapılar, tepe lambası ayağı, ön koruma demiri
       if (s.kapi.length > 2) yan(detail, BEYAZ, s.kapi[2] + 0.15, s.kapi[1] - 0.12, 0.14, 0.99, 0.06, 6); yan(detail, BEYAZ, s.kapi[1] + 0.12, s.kapi[0] - 0.15, 0.14, 0.99, 0.06, 6);
       ust(detail, BEYAZ, s.cam[1] + 0.3, s.cam[2] - 0.3, 0, f.kesit(-3)[3][0], 0.05);
-      isik = { x: -3, y: f.tavan + 1.1 };
+      isik = { x: -3, y: f.tavan + 1.1 / s.ky };
       detail.push([box(isik.x, isik.y - 0.75, 0, 3.2, 0.6, 13.5), KOYU]);
       const p = f.uc(true, 0, 0.3)[0] + 0.7;
       cift(detail, KOYU, p, 6, 3.6, 0.8, 7, 0.8); for (const y of [4.4, 8.4]) detail.push([boru(0.4, 15).rotateX(Math.PI / 2).translate(p + 0.2, y, 0), KOYU]);
     }
 
-    const m = { axF: s.on, axR: s.arka, wz: s.w * 0.985 - 1.7, wr: s.wr, roof: f.tavan, isik, l: s.son - s.bas + s.sis, w: s.w * 2, stil: veh };
-    for (const k in L) m[k] = merge(L[k]);
+    const m = { axF: s.on, axR: s.arka, wz: s.w * s.kz * 0.985 - s.lastik, wr: s.wr, roof: f.tavan * s.ky, isik: isik && { x: isik.x, y: isik.y * s.ky }, l: s.son - s.bas + s.sis, w: s.w * s.kz * 2, stil: veh };
+    for (const k in L) m[k] = olcekle(merge(L[k]), s.ky, s.kz);
     cache.set(key, m);
     return m;
   };
 
   // Park etmiş araba: aynı ölçü ve biçim dili, çok az üçgen. Saf beyaz köşeler boyadır, rengini kopyadan alır
   const PARK = [CARS[2], CARS[3],
-    { w: 10.2, wr: 4.1, on: 13.4, arka: -12.8, alt: 2.2, bas: -20.4, son: 20, omuz: [[-20.4, 10.8], [0, 10.6], [13, 10.1], [20, 8.6]], ust: [[-20.4, 11.4], [-19.6, 13], [-15.5, 17.4], [-8, 18.2], [2, 17.6], [10.4, 11.9], [16, 11], [20, 9]], cam: [-20, -15.5, 1.6, 10.2], yanCam: [-15.5, 6] },
-    { w: 11.6, wr: 4.4, on: 17.3, arka: -15.4, alt: 2.6, bas: -26, son: 25, omuz: [[-26, 13.6], [10, 13.6], [18, 12.8], [25, 11]], ust: [[-26, 14.6], [-25.4, 24.6], [-23, 26], [6, 25.8], [9, 24.8], [17.4, 14.8], [21, 13.6], [25, 11.6]], cam: [-25.9, -25.8, 8.6, 17.2], yanCam: [4.5, 13.5] }];
+    { ky: 0.84, kz: 0.88, w: 10.2, wr: 3.3, on: 13.4, arka: -12.8, alt: 2.2, bas: -20.4, son: 20, omuz: [[-20.4, 10.8], [0, 10.6], [13, 10.1], [20, 8.6]], ust: [[-20.4, 11.4], [-19.6, 13], [-15.5, 17.4], [-8, 18.2], [2, 17.6], [10.4, 11.9], [16, 11], [20, 9]], cam: [-20, -15.5, 1.6, 10.2], yanCam: [-15.5, 6] },
+    { ky: 0.8, kz: 0.86, w: 11.6, wr: 3.5, on: 17.3, arka: -15.4, alt: 2.6, bas: -26, son: 25, omuz: [[-26, 13.6], [10, 13.6], [18, 12.8], [25, 11]], ust: [[-26, 14.6], [-25.4, 24.6], [-23, 26], [6, 25.8], [9, 24.8], [17.4, 14.8], [21, 13.6], [25, 11.6]], cam: [-25.9, -25.8, 8.6, 17.2], yanCam: [4.5, 13.5] }];
   const parkCache = new Map();
   K.parkAraba = function (tip, uzak) {
     const key = tip + (uzak ? 'u' : 'y'); if (parkCache.has(key)) return parkCache.get(key);
@@ -378,15 +444,15 @@
       const X2 = X + d * 0.1, y = lerp(s.alt, o, d > 0 ? 0.36 : 0.5); dort([X2, y, -2.9], [X2, y + 1.4, -2.9], [X2, y + 1.4, 2.9], [X2, y, 2.9], '#dcdcd6');
     }
     for (const a of [s.on, s.arka]) for (const k of [1, -1]) {
-      const z = s.w * en(a) + 0.1, daire = (r, n, dz, c, y0) => { const P = i => { const t = i / n * Math.PI * 2; return [a + Math.cos(t) * r, Math.max(y0 || 0.05, s.wr + Math.sin(t) * r), k * (z + dz)]; }; for (let i = 1; i < n - 1; i++) uc(k > 0 ? [P(0), P(i), P(i + 1)] : [P(0), P(i + 1), P(i)], c, [[0, 0, k]]); };
+      const z = s.w * en(a) + 0.1, daire = (r, n, dz, c, y0) => { const P = i => { const t = i / n * Math.PI * 2; return [a + Math.cos(t) * r, Math.max(y0 || 0.05, (s.wr + Math.sin(t) * r) / s.ky), k * (z + dz)]; }; for (let i = 1; i < n - 1; i++) uc(k > 0 ? [P(0), P(i), P(i + 1)] : [P(0), P(i + 1), P(i)], c, [[0, 0, k]]); };
       if (uzak) { daire(s.wr, 5, 0, '#1d1e21'); continue; }
       daire(s.wr + 0.8, 9, 0, '#17181b', s.alt); daire(s.wr, 10, 0.12, '#1f2023'); daire(s.wr * 0.62, 7, 0.24, tip === 3 ? '#3b3f45' : '#9aa0a7');
-      L.push([box(a, s.wr * 0.55, k * (z - 2.6), s.wr * 1.3, s.wr * 1.05, 4), '#1d1e21']);
+      L.push([box(a, s.wr * 0.55 / s.ky, k * (z - 2.6), s.wr * 1.3, s.wr * 1.05 / s.ky, 4), '#1d1e21']);
     }
     if (!uzak) for (const k of [1, -1]) L.push([box(c3 - 3.2, omuz(c3 - 3.2) + 1.6, k * (s.w + 0.7), 0.9, 1.6, 2.2), '#1d1e21']);
     const g = merge(L); // merge renk ve normalleri köşelerde tutar
-    const kat = (ad, l) => g.setAttribute(ad, new T.Float32BufferAttribute([...g.attributes[ad].array, ...l], 3)); kat('position', pos); kat('normal', nor); kat('color', col);
-    g.l = s.son - s.bas; g.w = s.w * 2; g.h = Math.max(...s.ust.map(p => p[1])); parkCache.set(key, g); return g;
+    const kat = (ad, l) => g.setAttribute(ad, new T.Float32BufferAttribute([...g.attributes[ad].array, ...l], 3)); kat('position', pos); kat('normal', nor); kat('color', col); olcekle(g, s.ky, s.kz);
+    g.l = s.son - s.bas; g.w = s.w * s.kz * 2; g.h = Math.max(...s.ust.map(p => p[1])) * s.ky; parkCache.set(key, g); return g;
   };
   // Trafik konisi: turuncu, beyaz bantlı, kare tabanlı
   K.koni = function () {
@@ -395,11 +461,11 @@
   };
 
   // Tekerlek: yanağı yuvarlak lastik, içe gömülü jant, fren diski. Dış yüz +Z
-  const JANT = [{ n: 10, c: '#3a3f46', e: 0.42 }, { n: 5, c: '#aab0b7', e: 1.15 }, { n: 7, c: '#c3c8ce', e: 0.7 }, { n: 6, c: '#8f959c', e: 0.95 }, { n: 6, c: '#4a4f56', e: 1.2 }];
+  const JANT = [{ n: 10, c: '#3a3f46', e: 0.42 }, { n: 5, c: '#aab0b7', e: 1.15 }, { n: 7, c: '#c3c8ce', e: 0.7 }, { n: 6, c: '#8f959c', e: 0.95 }, { n: 6, c: '#4a4f56', e: 1.2 }, { n: 5, c: '#8a9098', e: 0.8 }, { n: 8, c: '#e6e7e4', e: 0.6 }, { n: 5, c: '#24272c', e: 0.95 }];
   const teker = new Map();
   K.carWheel = function (veh) {
     if (teker.has(veh)) return teker.get(veh);
-    const r = CARS[veh].wr, j = r * (veh > 2 ? 0.66 : 0.75), q = JANT[veh], list = [];
+    const r = CARS[veh].wr, j = r * (CARS[veh].arazi ? 0.68 : 0.78), q = JANT[veh], list = [];
     const don = (p, n) => new T.LatheGeometry(p.map(([a, b]) => new T.Vector2(a, b)), n).rotateX(Math.PI / 2);
     const lastik = don([[r * 0.8, -1.65], [r * 0.95, -1.6], [r, -1], [r, 1], [r * 0.96, 1.55], [r * 0.9, 1.7], [j, 1.55]], 18);
     list.push([lastik, '#101114']);
@@ -411,7 +477,7 @@
       for (let k = 0; k < p.count; k++) if (p.getY(k) > j * 0.5) p.setZ(k, p.getZ(k) + 0.2); else p.setX(k, p.getX(k) * 0.75);
       list.push([g.rotateZ(i * Math.PI * 2 / q.n), q.c]);
     }
-    const g = merge(list); teker.set(veh, g);
+    const g = olcekle(merge(list), 1, CARS[veh].lastik / 1.7); teker.set(veh, g);
     return g;
   };
 })(window.K = window.K || {});

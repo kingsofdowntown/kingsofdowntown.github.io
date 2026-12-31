@@ -96,7 +96,7 @@
     const c = p.car, map = game.map, P = ai.path || (ai.path = makePath(map, c.team));
     let from = P.at[c.cp], to = Math.max(from, P.at[Math.min(c.cp + 1, P.at.length - 1)]);
     // Meydandaki yayın gidişi ile dönüşü yan yana: kestirme sayılmasın diye çizgide yalnız ileriye bakılır
-    if (map.mode === 'yuzyuze') { if (ai.seg >= P.at[Math.max(0, c.cp - 2)] && ai.seg <= to && c.ghost < C.GHOST_TIME - 0.1) from = ai.seg; to = Math.min(to, from + 2); }
+    if (map.mode === 'yuzyuze') { if (ai.seg >= P.at[Math.max(0, c.cp - 2)] && ai.seg <= to && c.ghost < (map.hayalet || C.GHOST_TIME) - 0.1) from = ai.seg; to = Math.min(to, from + 2); }
     let best = 1e18, seg = from, tt = 0;
     for (let k = from; k <= to; k++) {
       const dx = P[k + 1].x - P[k].x, dy = P[k + 1].y - P[k].y, t = clamp(((c.x - P[k].x) * dx + (c.y - P[k].y) * dy) / (dx * dx + dy * dy || 1), 0, 1);
@@ -114,9 +114,9 @@
       const dx = P[k + 1].x - P[k].x, dy = P[k + 1].y - P[k].y, l = hyp(dx, dy) || 1;
       return { x: P[k].x + dx * t, y: P[k].y + dy * t, ux: dx / l, uy: dy / l, b: P[k + 1].b || 0, pay: Math.min(P[k].pay || 90, P[k + 1].pay || 90) };
     };
-    const speed = hyp(c.vx, c.vy), q = ahead(80 + speed * 0.2);
+    const speed = hyp(c.vx, c.vy), q = ahead(80 + speed * 0.2), spec = K.SPECS[K.cleanVeh(c.veh)];
     const f2f = map.mode === 'yuzyuze';
-    // Karşılıklı yarışta herkes kendi sağından gider, parkurda herkesin şeridi başka
+    // Yüz Yüze'de herkes kendi sağından gider, parkurda herkesin şeridi başka
     let off = f2f ? 21 + ai.lane * 12 : ai.lane * 24;
     const things = [], bolum = K.bolum(map, c);
     // Yolun kenarındaki hızlandırıcıya, kendi tarafındaysa yönelir
@@ -142,9 +142,11 @@
     for (let d = 170; d < 260 + speed * speed / (C.BRAKE * 1.5); d += 110) {
       const u = ahead(d), kivrim = Math.abs(K.angDiff(Math.atan2(u.uy, u.ux), Math.atan2(once.uy, once.ux))) / 110; once = u;
       if (kivrim < 2e-4) continue;
-      const izin = Math.sqrt((C.GRIP * 0.95 + C.GRAVITY * 0.8 * u.b) / kivrim + 1.4 * C.BRAKE * Math.max(0, d - 130));
+      const izin = Math.sqrt((C.GRIP * 0.95 * spec.corner + C.GRAVITY * 0.8 * u.b) / kivrim + 1.4 * C.BRAKE * spec.brake * Math.max(0, d - 130));
       if (speed > izin) gas = Math.min(gas, speed > izin * 1.06 ? -0.8 : 0);
     }
+    // Yüz Yüze'de her botun temposu başkadır: sürü dağılır, yolda karşı karşıya gelinir
+    if (f2f && gas > 0 && speed > C.V_RACE * (1 - 0.18 * (ai.tempo === undefined ? ai.tempo = Math.random() : ai.tempo))) gas = 0;
     // Çok öne geçen bot gazı kısar; geride kalan hızlanmaz, hile yok
     const people = [...game.players.values()].filter(o => !o.bot && o.online && o.car && !o.car.done);
     if (gas > 0 && people.length) {

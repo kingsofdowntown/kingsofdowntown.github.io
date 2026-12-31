@@ -131,7 +131,7 @@
 
   // lift: üst kısmın dünya koordinatında kayması {x, y}
   K.drawCar = function (g, o) {
-    const m = MODELS[K.cleanVeh(o.veh)];
+    const m = MODELS[[0, 1, 2, 3, 4, 1, 2, 0][K.cleanVeh(o.veh)]];
     const color = o.police ? '#f2f4f8' : o.color;
     g.save();
     g.rotate(o.a);

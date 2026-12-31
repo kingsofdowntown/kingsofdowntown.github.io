@@ -9,11 +9,14 @@
 
   // sil: silindir, duz: ateşleme aralığının düzensizliği, hz: egzozun tınıları, pur: hışırtı, alt/ust: rölanti ve son devir
   const MOTOR = [
-    { sil: 10, duz: 0, hz: [190, 410, 830, 1700], pur: 0.22, alt: 1000, ust: 8200, pat: true },   // Spor: V10
+    { sil: 6, duz: 0.01, hz: [165, 350, 720, 1600], pur: 0.26, alt: 900, ust: 7800, pat: true },  // Hafif Spor: düz 6
     { sil: 8, duz: 0.17, hz: [82, 168, 310, 760], pur: 0.32, alt: 750, ust: 6200, pat: true },    // Kas: V8, düzensiz homurtu
     { sil: 4, duz: 0.02, hz: [125, 255, 520, 1250], pur: 0.3, alt: 850, ust: 6600 },              // Sedan: 4 silindir
     { sil: 6, duz: 0.05, hz: [100, 210, 400, 900], pur: 0.34, alt: 750, ust: 5900 },              // SUV: V6
-    { sil: 8, duz: 0.09, hz: [66, 140, 285, 1900], pur: 0.6, alt: 650, ust: 4400 }                // Pikap: dizel
+    { sil: 8, duz: 0.09, hz: [66, 140, 285, 1900], pur: 0.6, alt: 650, ust: 4400 },               // Pikap: dizel
+    { sil: 8, duz: 0.03, hz: [130, 275, 560, 1300], pur: 0.27, alt: 800, ust: 7200, pat: true },  // Spor GT: V8
+    { sil: 4, duz: 0.13, hz: [105, 215, 440, 1500], pur: 0.42, alt: 900, ust: 7000, pat: true },  // Ralli Spor: turbo 4
+    { sil: 10, duz: 0, hz: [195, 420, 850, 1800], pur: 0.21, alt: 1000, ust: 8600, pat: true }    // Süper Spor: V10
   ];
   const KATMAN = [0.24, 0.5, 0.92]; // üç kayıt: düşük, orta, yüksek devir (son devrin oranı)
 

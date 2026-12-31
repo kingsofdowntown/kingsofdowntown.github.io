@@ -123,7 +123,7 @@
     const p = map.routes[c.team][c.cp];
     c.x = p.x; c.y = p.y; c.a = angDiff(p.a, 0);
     c.w = c.vx = c.vy = c.z = c.vz = c.fall = c.kor = c.sav = 0;
-    c.ghost = C.GHOST_TIME;
+    c.ghost = map.hayalet || C.GHOST_TIME;
     c.offRoute = 0;
   }
 
@@ -156,7 +156,9 @@
       return false;
     }
     const e = K.trackEdge(map, c.x, c.y, C.RAIL, k);
-    if (e.d > 70) { // yolun dışına inmiş
+    const q = e.kim, acik = e.d > 0 && K.acikYan(q, (q.y2 - q.y1) * e.nx - (q.x2 - q.x1) * e.ny);
+    if (acik) { if (e.d - C.RAIL > C.F2F_DUS) c.fall = C.FALL_TIME; }
+    else if (e.d > 70) { // yolun dışına inmiş
       if (K.onTrack(map, c.x, c.y)) return true;
       c.fall = C.FALL_TIME;
     } else if (e.d > 0) {
@@ -206,7 +208,7 @@
   // Devir sonuna doğru çekiş azalır, yeni viteste geri gelir
   const motor = (c, oran) => (1.04 - 0.1 * clamp((K.devir(oran, c.vit) - 0.62) / 0.38, 0, 1)) * (c.kesik > 0 ? C.SHIFT_CEKIS : 1);
   // Çekiş: yavaşken lastiğin sınırı, hızlanınca güç / hız; hava direnci hızın küpüyle yer. Son hızda sınırlayıcı yumuşak tutar
-  const cekis = (c, spec, f, top) => spec.accel * Math.min(C.ACC, C.GUC / Math.max(f, 1)) * (1 - (1 - C.KORIDOR_HAVA * c.kor) * (Math.max(f, 0) / C.V_HAVA) ** 3) * motor(c, Math.max(0, f) / (C.V_RACE * spec.top)) * clamp((top - f) / 10, 0, 1);
+  const cekis = (c, spec, f, top) => Math.min(C.ACC * spec.accel, C.GUC * spec.guc / Math.max(f, 1)) * (1 - (1 - C.KORIDOR_HAVA * c.kor) * (Math.max(f, 0) / C.V_HAVA) ** 3) * motor(c, Math.max(0, f) / (C.V_RACE * spec.top)) * clamp((top - f) / 10, 0, 1);
 
   // Yerdeki araba: ön ve arka lastik ayrı hesaplanır, dönüş hızı (c.w) ataletle değişir.
   // Yöntem: Marco Monster'ın araba fiziği, carphysics2d uyarlaması (MIT, lisanslar.txt)
@@ -217,9 +219,9 @@
 
     // Boyuna: motor, fren, yuvarlanma
     vitesDegis(c, Math.max(0, f) / (C.V_RACE * spec.top), gas, dt);
-    const f0 = f;
     if (el && gas > 0) gas *= spec.on; // kilitli arka tekerlek çekmez
     if (f > top) f += (top - f) * (1 - Math.exp(-1.6 * dt)); // turbo ve rampa hızı kendiliğinden söner
+    const f0 = f;                             // havanın yavaşlatması yükü öne taşımaz
     if (gas > 0.05) {
       if (f < top) f = Math.min(top, f + cekis(c, spec, f, top) * gas * dt);
     } else if (gas < -0.05) {
@@ -237,7 +239,7 @@
     const load = clamp((f - f0) / dt * (C.LOAD + (C.LOAD_KES - C.LOAD) * kes), -0.13, 0.13) * (gas < 0 && f > 0 && !el ? C.ABS_LOAD : 1);
     const G = (sumo ? C.GRIP_SUMO : C.GRIP) * spec.corner * (c.hit > 0 ? C.GRIP_HIT : 1) * kay;
     // Çeken tekerlek yana daha az tutunur: arkadan itişli kuyruğunu atar, önden çekişli dışa açılır
-    const guc = Math.max(0, gas), itis = C.POWER_SLIDE * guc * (spec.accel / spec.grip - 0.9);
+    const guc = Math.max(0, gas), itis = C.POWER_SLIDE * guc * (spec.guc / spec.grip - 0.9);
     const front = (0.5 - load) * (1 - (itis + C.FRONT_PULL * guc) * spec.on);
     const rear = (0.5 + load) * C.REAR * spec.grip * (el ? C.EL_GRIP : 1 - (itis + C.KES_ARKA * kes) * (1 - spec.on));
 
@@ -306,7 +308,7 @@
     // Oyuncu isterse son geçtiği bölümün başına döner; zaman kaybettirir, üst üste kullanılamaz
     if (inp[2] === 2 && map.kind === 'pist' && !c.ghost) { c.fall = C.FALL_TIME; c.offRoute = 2; return; }
     const gas = inp[1], fren = !!inp[2];
-    const spec = K.SPECS[K.cleanVeh(c.veh)], steer = inp[0], top = vmax * spec.top * (1 + C.KORIDOR_HIZ * c.kor);
+    const spec = K.SPECS[K.cleanVeh(c.veh)], steer = inp[0], top = vmax * (1 + (spec.top - 1) * (map.kind === 'sehir' ? C.TOP_SEHIR : map.kind === 'sumo' ? C.TOP_SUMO : 1)) * (1 + C.KORIDOR_HIZ * c.kor);
     if (air) {
       // Havada gaz ve fren işlemez, direksiyon arabayı çok az döndürür
       c.sav = 0;
@@ -443,18 +445,17 @@
   // Yüz Yüze: önümde kalan ve bana doğru gelen rakipler. Kuş uçuşu uzaklık; arkada kalan ve uzaklaşan sayılmaz
   K.karsiGelen = function (cars, ben, map) {
     let n = 0, d = Infinity;
-    const yol = c => map && map.routes[c.team].slice(c.cp, c.cp + 2).map(q => q.i), b = yol(ben);
+    const yol = c => map.routes[c.team].slice(c.cp, c.cp + 2).map(q => q.i), b = yol(ben), yon = b[1] - b[0];
     for (const o of cars) {
-      if (o.id === ben.id || o.team === ben.team || o.fall || o.done || o.out) continue;
+      if (o.id === ben.id || o.fall || o.done || o.out) continue;
       const x = o.x - ben.x, y = o.y - ben.y, u = Math.hypot(x, y);
       if (u > C.KARSI_UZAK || x * Math.cos(ben.a) + y * Math.sin(ben.a) < 0 || x * (o.vx - ben.vx) + y * (o.vy - ben.vy) >= 0) continue;
-      // Yolda önümde ve ters yönde mi: U pistte karşı kolda uzaklaşan sayılmaz
-      if (map) { const r = yol(o), yon = b[1] - b[0]; if (!((r[1] - r[0]) * yon < 0 && (r[0] - b[0]) * yon > 0)) continue; }
+      const r = yol(o); if (!((r[1] - r[0]) * yon < 0 && (r[0] - b[0]) * yon > 0)) continue; // yolda önümde ve ters yönde mi
       n++; d = Math.min(d, u);
     }
     return { n, d };
   };
-  // Kaçıncı geçişte: 1'den F2F_LEGS'e
+  // Yüz Yüze: sıradaki nokta, 1'den F2F_LEGS'e
   K.gecisNo = (car, map) => Math.min(C.F2F_LEGS, 1 + Math.floor(car.cp / (map.cps.length - 1)));
 
   // Evreler: lobi -> geri (geri sayım) -> oyun -> sonuc -> geri ... -> podyum -> lobi ya da baştan
@@ -568,7 +569,7 @@
 
     setVeh(id, veh) {
       const p = this.players.get(id);
-      if (p && p.veh !== K.cleanVeh(veh)) { p.veh = K.cleanVeh(veh); if (p.car) p.car.veh = p.veh; this.rev++; }
+      if (p && p.veh !== K.cleanVeh(veh)) { p.veh = K.cleanVeh(veh); if (p.car && this.phase === 'geri') p.car.veh = p.veh; this.rev++; } // yarış sürerken seçilen araba sonraki turda gelir
     }
 
     enter(p) {
@@ -588,7 +589,7 @@
       if (!p || p.online === on) return;
       p.online = on; p.kopuk = false;
       // Yarışta kısa süre kopan, dönünce kaldığı kontrol noktasından devam etsin
-      if (!on && p.car) p.saved = { round: this.round, cp: p.car.cp, team: p.car.team, done: p.car.done };
+      if (!on && p.car) p.saved = { round: this.round, cp: p.car.cp, team: p.car.team, done: p.car.done, veh: p.car.veh };
       p.car = null;
       p.input = K.NEUTRAL;
       p.inputTick = 0;
@@ -643,7 +644,7 @@
       p.sonTus = this.elapsed; // en son ne zaman düğmeye bastı
       const old = p.saved;
       if (old && old.round === this.round && (old.cp > 0 || old.done)) {
-        p.car = Object.assign(K.newCar(0, 0, 0, old.team, p.veh), { cp: old.cp });
+        p.car = Object.assign(K.newCar(0, 0, 0, old.team, old.veh), { cp: old.cp });
         respawn(p.car, this.map);
         p.car.done = old.done;
         return;
@@ -661,6 +662,15 @@
         s.x + Math.cos(s.a) * back - Math.sin(s.a) * side,
         s.y + Math.sin(s.a) * back + Math.cos(s.a) * side,
         angDiff(s.a, 0), team, p.veh);
+    }
+
+    // Yüz Yüze: uçta yeni araba. Deste bitmeden aynı araba gelmez, herkes sonunda aynı arabaları sürer
+    arabaDegis(p) {
+      if (!p.deste || !p.deste.length) {
+        p.deste = K.VEHICLES.map((_, i) => i).filter(i => i !== p.car.veh);
+        for (let i = p.deste.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [p.deste[i], p.deste[j]] = [p.deste[j], p.deste[i]]; }
+      }
+      p.car.veh = p.deste.pop();
     }
 
     // Sumo: herkes çember üstünde eşit aralıklı, ortaya bakar
@@ -713,7 +723,7 @@
       this.bosta = 0;
       this.dnf = 0;              // yarış: kalanların süresi, 0 ise sayaç başlamadı
       this.runnerId = 0;
-      for (const p of this.players.values()) { p.car = null; p.saved = null; }
+      for (const p of this.players.values()) { p.car = null; p.saved = null; p.deste = null; }
 
       if (this.mode === 'kovalama') {
         // Sıra: en az hırsız olmuş, eşitse puanı en düşük oyuncuda
@@ -825,7 +835,9 @@
       for (const p of act) {
         const inp = p.bot ? p.botGiris = !p.botGiris || this.tickNo % 2 ? K.botInput(this, p) : p.botGiris : p.since > C.INPUT_TIMEOUT ? K.NEUTRAL : p.input;
         if (inp[0] || inp[1] || inp[2]) p.sonTus = this.elapsed;
+        const once = p.car.cp;
         K.stepCar(p.car, inp, K.carSpeed(this.mode, p.id === this.runnerId, cops.length), this.map, dt, this.time, this.elapsed);
+        if (this.mode === 'yuzyuze' && p.car.cp > once && !p.car.done && p.car.cp % (this.map.cps.length - 1) === 0) this.arabaDegis(p);
       }
       if (this.mode === 'yuzyuze') this.kilPayi(act);
       collideCars(act.map(p => p.car), this.mode === 'sumo' ? C.PUSH_SUMO : C.PUSH, this.map,
@@ -858,7 +870,7 @@
       const kosan = act.filter(p => !p.car.done);
       if (kosan.some(p => !p.bot && this.elapsed - p.sonTus < (this.finishers.length ? C.RACE_LAST : C.RACE_IDLE))) this.bosta = this.elapsed;
       // Yarısı bitirince geri sayım başlar, yetişemeyen DNF olur
-      if (!this.dnf && act.length > 1 && kosan.length && this.finishers.length * 2 >= act.length) this.dnf = C.RACE_DNF_SURE;
+      if (!this.dnf && act.length > 1 && kosan.length && this.finishers.length * 2 >= act.length) this.dnf = this.mode === 'yuzyuze' ? C.F2F_DNF_SURE : C.RACE_DNF_SURE;
       else if (this.dnf) this.dnf = Math.max(1e-6, this.dnf - dt);
       const doldu = this.dnf && this.dnf <= 1e-6;
       if (!doldu && this.left > 0 && kosan.length && (this.bosta === this.elapsed || kosan.some(p => p.bot) && this.elapsed - this.bosta < C.RACE_LAST)) return;
