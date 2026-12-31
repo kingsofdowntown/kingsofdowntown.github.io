@@ -12,7 +12,7 @@
     TAGLINE: 'Kings of Downtown',
 
     // Ağ protokolü değişirse artır: eski sayfası açık kalan oyuncu uyarı alır.
-    PROTO: 25,
+    PROTO: 26,
     ROOM_PREFIX: 'nab-oda-v1-',
     CODE_LEN: 5,
     CODE_ALPHABET: 'ABCDEFGHJKMNPQRSTUVWXYZ23456789',
@@ -56,6 +56,9 @@
     IZ_ARA: 0.2,            // görüş bu aralıkla yoklanır (sn)
     IZ_GEC: 0.6,            // gözden kaybolduktan sonra son görüldüğü yer bu gecikmeyle işaretlenir
     IZ_SURE: 7,             // işaretin solup kaybolma süresi
+    GERILIM: 800,           // hırsız, bu kadar yaklaşan polisi kendi ekranında sezer (80 m)
+    RAMAK: 0.5,             // gösterge buraya çıkıp boşalırsa hırsız ucuz kurtulmuştur
+    SON_AN: 1.9,            // tur bitince sonuç tablosundan önceki kısa sahne (sn)
     PTS_SURVIVE: 50,      // dayanılan süreye göre 0-50
     PTS_ESCAPE: 50,         // süre sonuna kadar kaçana ek
     PTS_CATCH: 60,
@@ -68,12 +71,13 @@
     RACE_IDLE: 120,         // kimse bitirmemişken hiç düğmeye basmayan bu kadar beklenir
     RACE_DNF: 5,
     STUCK_TIME: 2.5,        // duvara dayanıp kalan bu sürede kontrol noktasına döner
-    F2F_LEGS: 3,            // Yüz Yüze: pist bu kadar kez baştan sona geçilir
+    F2F_LEGS: 5,            // Yüz Yüze: pist bu kadar kez baştan sona geçilir
     KIL_BOSLUK: 15,         // Yüz Yüze: karşıdan gelenle arada kalan boşluk bundan azsa kıl payı (1,5 m)
     KIL_HIZ: 250,           // iki araba da en az bu hızda olmalı (90 km/sa)
     KIL_ARA: 10,            // aynı rakip bu süre geçmeden yeniden sayılmaz
     KIL_PUAN: 5,            // kıl payı başına ek puan
-    KIL_EN: 3,              // en çok bu kadarı puan verir: geçiş başına bir tane
+    KIL_EN: 3,              // en çok bu kadarı puan verir
+    KARSI_UZAK: 2200,       // Yüz Yüze: karşıdan gelen bu uzaklıktan haber verilir (220 m)
     CP_R: 165,
     CP_END: 320,            // uç noktalar: bitiş çizgisini geçen araba meydan ortasına en çok bu kadar uzaktır
     FALL_TIME: 0.9,         // düşen araba bu süre sonra yola döner
@@ -182,7 +186,7 @@
   K.MODES = {
     kovalama: { ad: 'Hırsız Polis', bilgi: 'Bir hırsız kaçar, herkes kovalar. Süre dolana kadar dayan ya da yakala.' },
     parkur: { ad: 'Parkur', bilgi: 'Gökyüzünde kıvrılan altı pist: borular, spiraller, uzun atlayışlar. Bitişe ilk varan kazanır.' },
-    yuzyuze: { ad: 'Yüz Yüze', bilgi: 'İki takım aynı yolda karşı karşıya. 3 geçişi ilk bitiren kazanır.' },
+    yuzyuze: { ad: 'Yüz Yüze', bilgi: 'İki takım aynı yolda karşı karşıya. 5 geçişi ilk bitiren kazanır.' },
     sumo: { ad: 'Sumo', bilgi: 'Küçülen platformda birbirinizi itin. Son kalan kazanır.' }
   };
   // Turnuva: kısa turlar art arda gelir, son turda puanlar ikiye katlanır
@@ -190,6 +194,9 @@
   // Oyun listeleri: turlar sırayla oynanır, puanlar toplanır. 'mod' ya da 'mod:harita no'
   // Parkurda her pistin iki sabit düzeni var: tanınır, rekoru karşılaştırılır
   K.PIST_TOHUM = [[577, 53], [828, 204], [739, 544], [606, 169], [752, 82], [46, 479]];
+  // İkinci düzenlerin kendi adı, pistler karışmasın
+  K.PIST_ADI = ['Çift Rampa', 'Deniz Uçuşu', 'Yılan Yolu', 'Riskli Yol', 'Yarım Boru', 'Yüksek Dalış'];
+  K.haritaAdi = map => { const i = K.PIST_TOHUM.findIndex(l => l[1] === map.seed); return (map.ad || '') + (map.mode === 'parkur' && i >= 0 ? ': ' + K.PIST_ADI[i] : ''); };
   K.HARITALAR = {
     parkur: ['Klasik', 'Büyük Atlayış', 'Kıvrım', 'Çatal', 'Boru Hattı', 'Kule'], yuzyuze: [],
     sumo: ['Yuvarlak', 'Halka', 'Parçalı', 'Kayan'], kovalama: ['Çarşı', 'Meydan', 'Sahil']

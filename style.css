@@ -194,15 +194,27 @@ button:disabled { opacity: .5; cursor: default; }
 #sonuc .kart { width: min(100%, 460px); }
 @media (orientation: landscape) and (max-height: 520px) { #sonuc .kart { width: min(100%, 720px); gap: 6px; } #puanlar.uzun { columns: 2; column-gap: 26px; } #puanlar li { break-inside: avoid; padding: 3px 10px; } }
 #puanlar i { font-style: normal; }
+@media (orientation: portrait) and (max-width: 480px) { #puanlar i { display: none; } #puanlar li { gap: 6px; } }
 @media (orientation: landscape) and (max-height: 520px) and (max-width: 740px) { #puanlar.uzun i { display: none; } }
 #puanlar span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #puanlar small { color: var(--sari); font-weight: 700; }
 #puanlar b { min-width: 3ch; text-align: right; font-variant-numeric: tabular-nums; }
 #puanlar .ben span { font-weight: 800; }
+/* Genel sırada yükselme ve düşme */
+#puanlar u, #sonucBen i { font-style: normal; text-decoration: none; font-weight: 800; }
+#puanlar u { min-width: 28px; text-align: right; font-size: 14px; color: var(--soluk); }
+#puanlar u.art, #sonucBen .art { color: #7dffb0; } #puanlar u.dus, #sonucBen .dus { color: #ff8b80; }
+#puanlar .ben u { color: inherit; } #puanlar .ben u.art { color: #0b7a3e; } #puanlar .ben u.dus { color: #b3261e; }
+#sonucBen { margin: 0; display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 0 12px; font-size: 17px; }
+#sonucBen b { font: 700 24px/1.1 var(--dar); color: var(--sari); } #sonucBen :empty { display: none; }
+/* Yatay telefonda on iki kişi kaydırmadan sığsın */
+@media (orientation: landscape) and (max-height: 520px) { #sonuc:not(.podyum) { padding-top: calc(8px + var(--ust)); padding-bottom: calc(8px + var(--alt)); } #sonuc:not(.podyum) .kart { padding: 10px 18px; } #sonuc:not(.podyum) #sonucMenu { position: absolute; left: 10px; top: 8px; } #sonuc:not(.podyum) #sonucBaslik { padding: 0 90px; font-size: 30px; } #sonucAlt { font-size: 14px; } #puanlar.uzun li { gap: 7px; } }
+@media (orientation: landscape) and (max-width: 740px) { #sonuc:not(.podyum) .kart { padding: 10px 12px; } #puanlar.uzun { column-gap: 14px; } #puanlar.uzun li { gap: 6px; padding: 3px 7px; } #puanlar.uzun span { font-size: 14px; } #puanlar.uzun em { font-size: 13px; } }
 /* Ödül sahnesi: tablo yatayda solda, dikte altta durur, arabalar açıkta kalır */
 #sonuc.podyum { background: none; align-items: flex-start; }
 #sonuc.podyum .kart { width: min(44%, 400px); gap: 6px; padding: 14px; }
 #sonuc.podyum #sonucBaslik { font-size: clamp(22px, 3.4vw, 34px); }
+#sonuc.podyum #sonrasi { font-size: 16px; }
 #sonuc.podyum #puanlar em, #sonuc.podyum #puanlar small { display: none; }
 #sonuc.podyum #puanlar li { gap: 6px; }
 @media (orientation: portrait) {
@@ -218,7 +230,7 @@ button:disabled { opacity: .5; cursor: default; }
   #sonuc.podyum .kart { width: 54%; padding: 10px; gap: 4px; }
   #sonuc.podyum #puanlar li { gap: 3px; padding: 2px 5px; font-size: 13px; }
 }
-#sonrasi { font-size: 14px; }
+#sonrasi { margin: 2px 0 0; text-align: center; font: 700 20px/1.2 var(--dar); font-variant-numeric: tabular-nums; }
 #menu { z-index: 8; background: rgba(0, 0, 0, .55); }
 #menuKart { gap: 3px; border: 0; border-top: 3px solid var(--sari); }
 #menuKart button { width: 100%; text-align: left; min-height: 44px; }
@@ -289,6 +301,7 @@ button:disabled { opacity: .5; cursor: default; }
 }
 #yakala span { position: absolute; inset: 0; background: var(--kirmizi); transform-origin: left; transform: scaleX(0); }
 #yakala b { position: relative; }
+#yakala.ramak { box-shadow: 0 0 0 2px var(--sari); }
 #mesaj {
   position: absolute; left: 0; right: 0; top: 24%; text-align: center; pointer-events: none; padding: 0 16px; text-shadow: 0 2px 3px rgba(0, 0, 0, .85), 0 0 14px rgba(0, 0, 0, .6);
   font-size: clamp(30px, 9vmin, 64px); line-height: 1.05; font-weight: 700; text-transform: uppercase;
@@ -340,6 +353,18 @@ button:disabled { opacity: .5; cursor: default; }
   color: var(--krem); font-size: clamp(12px, 3.4vw, 14px); line-height: 1.2; font-weight: 750; text-align: center;
   pointer-events: none; box-shadow: 0 2px 10px rgba(0, 0, 0, .25);
 }
+/* Bekleyen oyuncu: iki yanda geniş geçiş düğmesi, ortada izlenenin kartı */
+.izleOk { position: absolute; bottom: calc(20px + var(--alt)); width: 96px; height: 126px; padding: 0; background: rgba(18, 20, 31, .5); border-color: rgba(245, 241, 230, .35); }
+.izleOk svg { display: block; width: 48px; height: 48px; margin: auto; fill: currentColor; pointer-events: none; }
+.izleOk:active { background: var(--secili); color: var(--murekkep); }
+#izleSol { left: calc(16px + var(--sol)); } #izleSag { right: calc(16px + var(--sag)); }
+#izleKart { position: absolute; left: 50%; bottom: calc(10px + var(--alt)); transform: translateX(-50%); min-width: 200px; max-width: calc(100% - 250px - var(--sol) - var(--sag)); min-height: 0; padding: 5px 14px 6px; display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 0 14px; border: 0; border-left: 6px solid var(--renk); background: rgba(0, 0, 0, .72); color: var(--krem) !important; text-align: left; line-height: 1.2; }
+#izleKart > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#izleKart b { font: 700 23px/1.15 var(--dar); } #izleKart span { grid-column: 1 / 3; grid-row: 2; font-size: 14px; font-variant-numeric: tabular-nums; }
+#izleKart small { font-size: 12px; font-weight: 600; color: var(--sari); } #izleKart small:empty { display: none; }
+#hud.tuslu .izleOk, #hud.izler .ipucu { display: none; }
+#hud.izler #kopuk { bottom: calc(110px + var(--alt)); }
+@media (orientation: portrait) { #izleKart { bottom: calc(158px + var(--alt)); max-width: calc(100% - 32px); } #hud.izler #kopuk { bottom: calc(250px + var(--alt)); } }
 #ipucuDon { left: calc(16px + var(--sol)); bottom: min(calc(126px + var(--alt)), calc(var(--yuk, 100dvh) - var(--ust) - 56px)); }
 #ipucuGaz { right: calc(14px + var(--sag)); bottom: min(calc(138px + var(--alt)), calc(var(--yuk, 100dvh) - var(--ust) - 56px)); }
 #hud.yon-sag #ipucuDon { left: auto; right: calc(16px + var(--sag)); }

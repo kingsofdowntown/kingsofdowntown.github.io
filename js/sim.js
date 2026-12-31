@@ -424,6 +424,23 @@
     return car.cp + clamp(1 - Math.hypot(next.x - car.x, next.y - car.y) / len, 0, 0.99);
   };
 
+  // Yüz Yüze: önümde kalan ve bana doğru gelen rakipler. Kuş uçuşu uzaklık; arkada kalan ve uzaklaşan sayılmaz
+  K.karsiGelen = function (cars, ben, map) {
+    let n = 0, d = Infinity;
+    const yol = c => map && map.routes[c.team].slice(c.cp, c.cp + 2).map(q => q.i), b = yol(ben);
+    for (const o of cars) {
+      if (o.id === ben.id || o.team === ben.team || o.fall || o.done || o.out) continue;
+      const x = o.x - ben.x, y = o.y - ben.y, u = Math.hypot(x, y);
+      if (u > C.KARSI_UZAK || x * Math.cos(ben.a) + y * Math.sin(ben.a) < 0 || x * (o.vx - ben.vx) + y * (o.vy - ben.vy) >= 0) continue;
+      // Yolda önümde ve ters yönde mi: U pistte karşı kolda uzaklaşan sayılmaz
+      if (map) { const r = yol(o), yon = b[1] - b[0]; if (!((r[1] - r[0]) * yon < 0 && (r[0] - b[0]) * yon > 0)) continue; }
+      n++; d = Math.min(d, u);
+    }
+    return { n, d };
+  };
+  // Kaçıncı geçişte: 1'den F2F_LEGS'e
+  K.gecisNo = (car, map) => Math.min(C.F2F_LEGS, 1 + Math.floor(car.cp / (map.cps.length - 1)));
+
   // Evreler: lobi -> geri (geri sayım) -> oyun -> sonuc -> geri ... -> podyum -> lobi
   K.Game = class {
     constructor() {

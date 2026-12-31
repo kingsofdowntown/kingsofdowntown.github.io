@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="tr">
 <head>
-<meta name="surum" content="7e941b63bd" data-ad="30.12 22:13">
+<meta name="surum" content="fc12a799e0" data-ad="31.12 16:12">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <!-- © 2026 KOD: Kings of Downtown. Tüm hakları saklıdır, izinsiz kullanılamaz (LISANS.txt). Üçüncü taraf parçalar: lisanslar.txt -->
@@ -18,31 +18,31 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="resim/simge.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="style.css?v=7e941b63bd">
+<link rel="stylesheet" href="style.css?v=fc12a799e0">
 <!-- İlk üç dosya giriş ekranını açar, gerisi arkadan gelir -->
-<script defer fetchpriority="high" src="js/config.js?v=7e941b63bd"></script>
-<script defer fetchpriority="high" src="js/telefon.js?v=7e941b63bd"></script>
-<script defer fetchpriority="high" src="js/erken.js?v=7e941b63bd"></script>
+<script defer fetchpriority="high" src="js/config.js?v=fc12a799e0"></script>
+<script defer fetchpriority="high" src="js/telefon.js?v=fc12a799e0"></script>
+<script defer fetchpriority="high" src="js/erken.js?v=fc12a799e0"></script>
 <link rel="preload" as="script" href="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js" integrity="sha384-nlUQ8ZqCbvStErob+biJNzSgltf6urV3VGqhfIfzhmg9RXmpeRm76ELw0pYnKlTR" crossorigin="anonymous">
 <script defer src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js" integrity="sha384-RRHfJ6w1mTlKUBMYT/hvnRiOzEB/vyRV3DrQOseb6oYfvaZSfdd0byS4bHps0k2R" crossorigin="anonymous"></script>
-<script defer src="js/map.js?v=7e941b63bd"></script>
-<script defer src="js/sim.js?v=7e941b63bd"></script>
-<script defer src="js/bot.js?v=7e941b63bd"></script>
-<script defer src="js/sonyer.js?v=7e941b63bd"></script>
-<script defer src="js/cars.js?v=7e941b63bd"></script>
-<script defer src="js/net.js?v=7e941b63bd"></script>
-<script defer src="js/doku.js?v=7e941b63bd"></script>
-<script defer src="js/modeller.js?v=7e941b63bd"></script>
-<script defer src="js/efekt.js?v=7e941b63bd"></script>
-<script defer src="js/podyum.js?v=7e941b63bd"></script>
-<script defer src="js/render.js?v=7e941b63bd"></script>
-<script defer src="js/ayarlar.js?v=7e941b63bd"></script>
-<script defer src="js/input.js?v=7e941b63bd"></script>
-<script defer src="js/ses.js?v=7e941b63bd"></script>
-<script defer src="js/sohbet.js?v=7e941b63bd"></script>
-<script defer src="js/surum.js?v=7e941b63bd"></script>
-<script defer src="js/rekor.js?v=7e941b63bd"></script>
-<script defer src="js/main.js?v=7e941b63bd"></script>
+<script defer src="js/map.js?v=fc12a799e0"></script>
+<script defer src="js/sim.js?v=fc12a799e0"></script>
+<script defer src="js/bot.js?v=fc12a799e0"></script>
+<script defer src="js/sonyer.js?v=fc12a799e0"></script>
+<script defer src="js/cars.js?v=fc12a799e0"></script>
+<script defer src="js/net.js?v=fc12a799e0"></script>
+<script defer src="js/doku.js?v=fc12a799e0"></script>
+<script defer src="js/modeller.js?v=fc12a799e0"></script>
+<script defer src="js/efekt.js?v=fc12a799e0"></script>
+<script defer src="js/podyum.js?v=fc12a799e0"></script>
+<script defer src="js/render.js?v=fc12a799e0"></script>
+<script defer src="js/ayarlar.js?v=fc12a799e0"></script>
+<script defer src="js/input.js?v=fc12a799e0"></script>
+<script defer src="js/ses.js?v=fc12a799e0"></script>
+<script defer src="js/sohbet.js?v=fc12a799e0"></script>
+<script defer src="js/surum.js?v=fc12a799e0"></script>
+<script defer src="js/rekor.js?v=fc12a799e0"></script>
+<script defer src="js/main.js?v=fc12a799e0"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js" integrity="sha384-8FWZA6BGMXhsfO+BLtrJK0We6gg5o1JyO8xQm6peWDEUs17ACA5ziE/NIAkl9z2k" crossorigin="anonymous"></script>
 <!-- Açılışı yavaşlattığı için main.js çalıştırır, tarayıcı bu türü kendiliğinden çalıştırmaz -->
 <script type="sonra" id="peerjs" src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js" integrity="sha384-nlUQ8ZqCbvStErob+biJNzSgltf6urV3VGqhfIfzhmg9RXmpeRm76ELw0pYnKlTR" crossorigin="anonymous"></script>
@@ -63,10 +63,15 @@
   <div id="rekorFark" hidden></div>
   <div id="fps" hidden></div>
   <div id="akis" aria-live="polite"></div>
-  <div id="yakala" hidden><span></span><b>YAKALANIYOR</b></div>
+  <div id="yakala" hidden><span></span><b id="yakalaYazi">YAKALANIYOR</b></div>
   <div id="mesaj" aria-live="polite"></div>
   <div id="kopuk" hidden>Bağlantı bekleniyor…</div>
   <div id="yon"><button type="button" class="tus" aria-label="Sola dön"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M31 9v30L11 24z"/></svg></button><button type="button" class="tus" aria-label="Sağa dön"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M17 9v30l20-15z"/></svg></button></div>
+  <div id="izle" hidden>
+    <button type="button" id="izleSol" class="izleOk" aria-label="Önceki oyuncuyu izle"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M31 9v30L11 24z"/></svg></button>
+    <button type="button" id="izleKart"><b id="izleAd"></b><span id="izleAlt"></span><small id="izleMod"></small></button>
+    <button type="button" id="izleSag" class="izleOk" aria-label="Sonraki oyuncuyu izle"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M17 9v30l20-15z"/></svg></button>
+  </div>
   <div id="ipucuDon" class="ipucu" role="status" hidden>Buradan dön</div>
   <button type="button" id="fren" class="pedal tus" aria-label="Fren pedal&#305;"><svg viewBox="0 0 48 48" aria-hidden="true"><rect x="7" y="13" width="34" height="20" rx="5"/><path class="cizgi" d="M15 18v10M21 18v10M27 18v10M33 18v10"/></svg></button>
   <button type="button" id="gaz" class="pedal tus" aria-label="Gaz pedal&#305;"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M18 5h12a4 4 0 0 1 4 4l2 28a5 5 0 0 1-5 6H17a5 5 0 0 1-5-6l2-28a4 4 0 0 1 4-4z"/><path class="cizgi" d="M19 13h10M18.500 20h11M18 27h12M17.500 34h13"/></svg></button>
@@ -178,6 +183,7 @@
     <div class="kart">
       <h2 id="sonucBaslik"></h2>
       <p id="sonucAlt"></p>
+      <p id="sonucBen" hidden></p>
       <ol id="puanlar"></ol>
       <p id="sonrasi"></p>
       <button type="button" id="sonucMenu" class="sade">Menü</button>

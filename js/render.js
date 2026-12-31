@@ -667,7 +667,8 @@
             const v = kes(k / adet), orta = kes((k - 0.5) / adet), ust = '#6a6c70';
             const nb = (A.b + B.b) / 2; let N = [up[0] + Math.sin(yon[i]) * nb, 1, up[2] - Math.cos(yon[i]) * nb];
             for (let e = 0; e < alt; e++) { const A1 = e ? orta : u, B1 = e || alt === 1 ? v : orta; for (let j = 0; j < en; j++) { const s0 = -1 + 2 * j / en, s1 = s0 + 2 / en; if (cukur) { const e2 = nb + cukur * (s0 + s1) / 2 * q.w / 2; N = [up[0] + Math.sin(yon[i]) * e2, 1, up[2] - Math.cos(yon[i]) * e2]; } dort(p, n, renk, A1.at(s0, 0, 0), B1.at(s0, 0, 0), B1.at(s1, 0, 0), A1.at(s1, 0, 0), N, ust); } }
-            if (k % 2) dort(ip, 0, ic, u.at(-0.012, 0, 0.5), v.at(-0.012, 0, 0.5), v.at(0.012, 0, 0.5), u.at(0.012, 0, 0.5), 0, '#bdb9ae');
+            if (map.mode === 'yuzyuze') { for (const s of [-0.03, 0.012]) dort(ip, 0, ic, u.at(s, 0, 0.5), v.at(s, 0, 0.5), v.at(s + 0.018, 0, 0.5), u.at(s + 0.018, 0, 0.5), 0, '#e2a92c'); } // iki yönlü yol: çift sarı çizgi
+            else if (k % 2) dort(ip, 0, ic, u.at(-0.012, 0, 0.5), v.at(-0.012, 0, 0.5), v.at(0.012, 0, 0.5), u.at(0.012, 0, 0.5), 0, '#bdb9ae');
             for (const s of [-1, 1]) {
               const o = orta.at(s, -4, 0); if (icinde(o[0], o[2], o[1], q, 6)) continue;
               const yn = [-Math.sin(yon[i]) * s, 0, Math.cos(yon[i]) * s], ic1 = [-yn[0], 0.35, -yn[2]], r = (Math.round(q.s / 44) + k) % 2 ? ana : ikinci;
@@ -739,6 +740,14 @@
       const boya = (x, y, a, bx, bz, r, k, z) => { const co = Math.cos(a), si = Math.sin(a), f = (i, j) => { const X = x + co * i * bx / 2 - si * j * bz / 2, Y = y + si * i * bx / 2 + co * j * bz / 2; return [X, K.yer(map, X, Y, k).h + (z || 0.8), Y]; }; dort(ip, 0, ic, f(-1, -1), f(1, -1), f(1, 1), f(-1, 1), 0, r); };
       for (const q of map.pads) for (let k = -1; k <= 1; k++) for (const s of [-1, 1]) boya(q.x + Math.cos(q.a) * k * 34 - Math.sin(q.a) * -s * 17, q.y + Math.sin(q.a) * k * 34 + Math.cos(q.a) * -s * 17, q.a + s * 0.75, 54, 10, '#6ff0ff', q.k);
 
+      // İki yönlü yolda şerit okları: herkes kendi sağından
+      if (map.mode === 'yuzyuze') { let son = 0; for (const q of map.caps) {
+        if (q.uc || q.s - son < 420 || q.d && Math.abs(q.d) > 0.25) continue;
+        son = q.s; const a = Math.atan2(q.y2 - q.y1, q.x2 - q.x1), X = (q.x1 + q.x2) / 2, Y = (q.y1 + q.y2) / 2;
+        for (const s of [-1, 1]) { const yan = s * q.w * 0.27, b = s > 0 ? a : a + Math.PI, x = X - Math.sin(a) * yan, y = Y + Math.cos(a) * yan, co = Math.cos(b), si = Math.sin(b);
+          boya(x - co * 16, y - si * 16, b, 44, 5, '#cfcbc0', q.k); for (const e of [-1, 1]) boya(x + co * 10 - si * -e * 7, y + si * 10 + co * -e * 7, b + e * 0.75, 24, 5, '#cfcbc0', q.k); }
+      } }
+
       // Sallanan topun yolu yere çizilir: nereden geçeceği uzaktan okunur
       for (const q of map.circles) if (q.amp) for (let k = -5; k <= 5; k++) boya(q.x + q.ax * k * 17, q.y + q.ay * k * 17, q.a, 26, 9, '#ff5a3c', q.k);
 
@@ -765,7 +774,7 @@
       // Tünel kemerleri: ışıklı halkalar
       if (map.kemer.length) {
         const R = 134, g = new T.TorusGeometry(R, 4.5, 5, 18, Math.PI).rotateY(Math.PI / 2), l = map.kemer.concat(map.kemer.filter(q => q.yuk).map(q => ({ ...q, alt: true }))), m = new T.InstancedMesh(g, new T.MeshBasicMaterial({ color: '#ffffff' }), l.length), o = new T.Object3D(); // havadaki halka iki yarımdır
-        l.forEach((q, i) => { o.position.set(q.x, q.yuk || q.h + (q.boru ? 52 : -6), q.y); o.rotation.set(0, -q.a + (q.alt ? Math.PI : 0), q.alt ? Math.PI : 0); o.updateMatrix(); m.setMatrixAt(i, o.matrix); m.setColorAt(i, c.set(q.yuk || i % 2 ? isik : '#f4f1ea')); });
+        l.forEach((q, i) => { o.position.set(q.x, q.yuk || q.h + (q.boru ? 52 : -6), q.y); o.rotation.set(0, -q.a + (q.alt ? Math.PI : 0), q.alt ? Math.PI : 0); o.scale.setScalar(q.dar || 1); o.updateMatrix(); m.setMatrixAt(i, o.matrix); m.setColorAt(i, c.set(q.yuk || i % 2 ? isik : '#f4f1ea')); });
         m.frustumCulled = false; this.mats.set('kemer', m.material); this.world.add(m);
       }
 
@@ -1057,7 +1066,7 @@
           const toCam = Math.hypot(c.x - cam.x, c.y - cam.z), mine = me ? Math.hypot(me.x - cam.x, me.y - cam.z) : 0;
           const near = !!me && !me.out && (toCam < mine - 12 || (v.mode === 'parkur' && Math.hypot(c.x - me.x, c.y - me.y) < 42));
           // Ad ancak yaklaşınca, yavaşça belirir
-          const ara = me && !me.out ? Math.hypot(c.x - me.x, c.y - me.y) : toCam, g = v.mode === 'sumo' ? K.clamp((1500 - ara) / 200, 0, 1) : K.clamp((C.AD_UZAK - ara) / 90, 0, 1);
+          const ara = me && !me.out ? Math.hypot(c.x - me.x, c.y - me.y) : toCam, g = v.mode === 'sumo' ? K.clamp((1500 - ara) / 200, 0, 1) : K.clamp(((v.mode === 'yuzyuze' && me && me.team !== c.team ? C.KARSI_UZAK * 0.4 : C.AD_UZAK) - ara) / 90, 0, 1);
           o.label.material.opacity = g; o.label.visible = !near && toCam > 90 && g > 0.02;
           o.body.visible = Math.hypot(toCam, cam.y - c.z - (c.yh || 0) - 14) > 36; // yalnız kameranın içine girdiği araba çizilmez
         }
@@ -1126,7 +1135,9 @@
       const sumo = v.map.kind === 'sumo', tall = this.w < this.h;
       if (sumo && !c) {
         // Elenen oyuncu maçı yukarıdan izler
-        const o = K.sumoMerkez(v.map, v.el), R = 190 + K.sumoRadius(v.el) * 0.95, t = performance.now() / 9000, k = ease(2.5, dt); // alan küçüldükçe yaklaşır
+        const son = v.cars.filter(q => !q.out && !q.fall), p = son[0], s = son[son.length - 1], az = son.length > 0 && son.length < 3 && v.cars.length > 2, t = performance.now() / 9000, k = ease(2.5, dt);
+        // Alan küçüldükçe yaklaşır, son ikide düelloya sokulur
+        const o = az ? { x: (p.x + s.x) / 2, y: (p.y + s.y) / 2 } : K.sumoMerkez(v.map, v.el), R = Math.min(190 + K.sumoRadius(v.el) * 0.95, az ? 210 + 0.8 * Math.hypot(p.x - s.x, p.y - s.y) : 1e9);
         // Düştüğü yandan dönmeye başlar, kamera arenanın öbür ucuna savrulmaz
         if (this.elenTur !== v.round) { this.elenTur = v.round; this.elenA = Math.atan2(this.cam.position.z - o.y, this.cam.position.x - o.x) - t; }
         const a = this.elenA + t;
@@ -1137,8 +1148,16 @@
         this.cam.lookAt(this.look); this.gorus = Math.atan2(this.look.z - this.cam.position.z, this.look.x - this.cam.position.x);
         return;
       }
-      const t = c || me || carById(v.cars, this.izle) || carById(v.cars, v.runnerId) || v.cars[0];
+      let t = c || me || (v.mode === 'kovalama' && !v.solo && v.phase !== 'sonuc' ? null : carById(v.cars, v.runnerId) || v.cars[0]); // izleyene tur sürerken hırsız gösterilmez
       if (!t) return;
+      // Kovalamaca bitince kamera arabanın çevresinde döner; yakalanan hırsızı yalnız onu zaten gören izler
+      const son = v.phase === 'sonuc' && v.mode === 'kovalama' && !v.solo; let sonDon = 0;
+      if (son) {
+        const h = v.cap >= 1 && carById(v.cars, v.runnerId);
+        if (h && Math.hypot(h.x - t.x, h.y - t.y) < C.GORUS && K.gorusAcik(v.map, t.x, t.y, h.x, h.y)) t = h;
+        this.sonSure = (this.sonSure || 0) + dt;
+        sonDon = this.fx.calm ? 0 : 0.22 * this.sonSure + 0.5 * ease(2, this.sonSure);
+      } else this.sonSure = 0;
       const degisti = this.sonHedef !== t.id; this.sonHedef = t.id;
       const jump = degisti || !this.look || Math.hypot(this.look.x - t.x, this.look.z - t.y) > 700 || (v.phase === 'geri' && this.round !== v.round);
       // Zemin yüksekliği ve eğimi yumuşayarak izlenir; vites ve fren kamerayı hafif iter
@@ -1148,7 +1167,7 @@
       if (dt > 0) cz.i += (K.clamp((vt - cz.v) / dt / 130, -1, 1) - cz.i) * ease(4, dt);
       cz.v = vt;
       this.camA += K.angDiff(t.a, this.camA) * ease(sumo ? 3.5 : 5.5, dt);
-      const kn = sumo ? this.sumoKamera(v, t, jump, dt) : { don: 0, kenar: 0 };
+      const kn = sumo ? this.sumoKamera(v, t, jump, dt) : { don: sonDon, kenar: 0 };
       const uz = this.kamUzak || 1, back = (sumo ? 180 + 130 * kn.kenar : 104) * (tall ? 1.2 : 1) * uz + 8 * cz.i, up = (sumo ? 138 + 132 * kn.kenar : 42) * (tall ? 1.35 : 1) * (0.35 + 0.65 * uz) + 34 * (this.camUst || 0);
       const bak = this.bakis || { x: 0, y: 0 }, gorus = this.gorus = this.camA + kn.don + bak.x, cos = Math.cos(gorus), sin = Math.sin(gorus);
 
@@ -1175,6 +1194,7 @@
       const R = Math.hypot(b, up - 14), dik = K.clamp(Math.atan2(up - 14, b) + bak.y, 0.02, 1.35), geri = bak.y ? R * Math.cos(dik) : b, boy = bak.y ? 14 + R * Math.sin(dik) : up;
       this.cam.position.set(t.x - cos * geri, boy + z + (1 - this.camBack) * 40 + land - Math.min(0, cz.e) * back * 0.7, t.y - sin * geri);
       const one = sumo ? 74 - 100 * kn.kenar : 90;
+      if (this.izle && !tall) this.cam.setViewOffset(this.w, this.h, 0, this.h * 0.13, this.w, this.h); // izlenen araba alttaki kartın üstünde kalsın
       this.look = this.camLook.set(t.x + cos * one, 14 + z + cz.e * 70, t.y + sin * one);
       this.cam.lookAt(this.look);
     }
@@ -1208,7 +1228,7 @@
       this.chase(v, me, dt); K.Tanitim.uygula(this, v, me); this.okGizle();
       if (v.map.kind === 'sehir') { this.trafik(v.time); this.sirenler(v); }
       this.fx.el = !!this.kontrol && !!this.kontrol[2]; this.fx.update(v, meId, this.cam, dt);
-      const odak = me && !me.out ? me : null, on = this.look ? this.look.clone().sub(this.cam.position).setY(0).normalize() : new T.Vector3();
+      const odak = this.izle && carById(v.cars, this.izle) || (me && !me.out ? me : null), on = this.look ? this.look.clone().sub(this.cam.position).setY(0).normalize() : new T.Vector3();
       this.gunes(odak ? odak.x + on.x * 230 : this.look ? this.look.x : 0, odak ? odak.y + on.z * 230 : this.look ? this.look.z : 0, odak ? odak.yh : this.look ? this.look.y - 14 : 0);
       this.suz(); this.gl.render(this.scene, this.cam);
       this.drawOver(v, me);
@@ -1266,8 +1286,8 @@
         this.scene.add(this.ring);
       }
       const r = v.mode === 'kovalama' && !v.solo ? carById(v.cars, v.runnerId) : null;
-      const me = r && carById(v.cars, meId); // halka uzaktan yer belli etmesin
-      this.ring.visible = !!r && (!me || Math.hypot(r.x - me.x, r.y - me.y) < C.AD_UZAK);
+      const me = r && (carById(v.cars, meId) || carById(v.cars, this.izle)); // halka uzaktan yer belli etmesin
+      this.ring.visible = !!me && Math.hypot(r.x - me.x, r.y - me.y) < C.AD_UZAK;
       if (r) { this.ring.position.set(r.x, 3, r.y); this.ring.material.opacity = 0.35 + 0.6 * v.cap; }
       if (!this.izHalka) {
         this.izHalka = new T.Mesh(new T.RingGeometry(52, 70, 40).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: '#ffc21a', transparent: true, depthWrite: false }));
@@ -1361,6 +1381,8 @@
       g.clearRect(0, 0, w, h);
       if (v.phase === 'sonuc' || v.phase === 'podyum') return;
       this.hizCizgisi(me && !me.out && !me.fall && !this.izle ? me : null);
+      if (me && !this.izle) this.gerilim(v, me);
+      if (this.izle) me = carById(v.cars, this.izle) || me; // izlenenin haritası ve hızı
       // Ekran düğmeleri gizliyken (klavye, oyun kolu) harita sol alta iner
       const hud = this.hudEl || (this.hudEl = document.getElementById('hud')), masa = !!hud && hud.classList.contains('tuslu') && w >= 760, S = masa ? Math.round(K.clamp(h * 0.26, 110, 200)) : Math.min(116, Math.min(w, h) * 0.3);
       if (v.map.kind !== 'sumo') {
@@ -1371,11 +1393,18 @@
           if (me && c.id === me.id) continue;
           if (v.mode === 'kovalama' && !v.solo && (!me || me.id === v.runnerId || c.id === v.runnerId)) continue; // haritada sadece takım arkadaşı
           g.fillStyle = v.mode === 'kovalama' ? (c.id === v.runnerId ? '#ff4b3e' : '#8fb0ff') : v.mode === 'yuzyuze' ? (c.team ? '#5cc2ff' : '#ffc21a') : K.colorOf(c.id);
-          g.beginPath(); g.arc(X + c.x * m.k + m.ox, Y + c.y * m.k + m.oy, 3.5, 0, 7); g.fill();
+          g.beginPath(); g.arc(X + c.x * m.k + m.ox, Y + c.y * m.k + m.oy, 3.5, 0, 7);
+          if (v.mode === 'kovalama') { g.strokeStyle = '#12141f'; g.lineWidth = 2; g.stroke(); } // açık renkli adada takım arkadaşı seçilsin
+          g.fill();
         }
         if (this.izVar(v, me && me.id)) {
           const x = X + v.iz.x * m.k + m.ox, y = Y + v.iz.y * m.k + m.oy;
-          g.globalAlpha = v.iz.guc; g.fillStyle = g.strokeStyle = '#ffc21a'; g.lineWidth = 1.5;
+          // Geçen süreyle büyüyen çember: hırsız o andan beri en çok bu kadar uzaklaşmış olabilir
+          g.save(); g.beginPath(); g.rect(X, Y, S, S); g.clip();
+          g.globalAlpha = 0.16 * v.iz.guc; g.fillStyle = '#ffc21a'; g.beginPath(); g.arc(x, y, 7 + Math.max(0, v.el - v.iz.an) * C.V_RUNNER * m.k, 0, 7); g.fill();
+          g.globalAlpha = 0.7 * v.iz.guc; g.strokeStyle = '#ffc21a'; g.lineWidth = 1; g.stroke(); g.restore();
+          g.globalAlpha = v.iz.guc; g.fillStyle = 'rgba(18,20,31,.85)'; g.beginPath(); g.arc(x, y, 7, 0, 7); g.fill();
+          g.fillStyle = g.strokeStyle = '#ffc21a'; g.lineWidth = 1.5;
           g.beginPath(); g.arc(x, y, 7, 0, 7); g.stroke();
           g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '800 10px system-ui, sans-serif'; g.fillText('?', x, y + 0.5);
           g.globalAlpha = 1;
@@ -1413,6 +1442,25 @@
         g.globalAlpha = 0.24 * this.cizgiGuc * Math.sin(u * Math.PI); g.lineWidth = 1 + 1.4 * u;
         g.beginPath(); g.moveTo(w / 2 + x * r, h * 0.46 + y * r); g.lineTo(w / 2 + x * (r + boy), h * 0.46 + y * (r + boy)); g.stroke();
       }
+      g.globalAlpha = 1;
+    }
+
+    // Yaklaşan polis hırsızın ekranında, geldiği yandaki kenarı kırmızı mavi boyar. Önde görünen polis boyamaz
+    gerilim(v, me) {
+      const p = K.yakinPolis(v, me.id), d = p ? Math.hypot(p.x - me.x, p.y - me.y) : C.GERILIM, r = p ? K.angDiff(Math.atan2(p.y - me.y, p.x - me.x), this.gorus || 0) : 0;
+      const guc = p && Math.abs(r) > 0.6 ? 0.35 + 0.6 * (1 - d / C.GERILIM) : 0;
+      this.gerGuc = (this.gerGuc || 0) + (guc - (this.gerGuc || 0)) * 0.1;
+      if (p) this.gerYon = r;
+      if (this.gerGuc < 0.03) return;
+      if (!this.gerIsik) this.gerIsik = ['255,60,48', '60,120,255'].map(q => {
+        const c = document.createElement('canvas'); c.width = c.height = 128;
+        const g = c.getContext('2d'), k = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+        k.addColorStop(0, 'rgba(' + q + ',.95)'); k.addColorStop(0.45, 'rgba(' + q + ',.4)'); k.addColorStop(1, 'rgba(' + q + ',0)');
+        g.fillStyle = k; g.fillRect(0, 0, 128, 128); return c;
+      });
+      const g = this.g, w = this.w, h = this.h, s = Math.sin(this.gerYon), k = -Math.cos(this.gerYon), m = 1 / Math.max(Math.abs(s), Math.abs(k)), x = w / 2 + s * m * w / 2, y = h / 2 + k * m * h / 2;
+      const boy = Math.abs(s) > Math.abs(k) ? h * 1.15 : h * 0.6, en = Math.abs(s) > Math.abs(k) ? h * 0.5 : w * 0.8, renk = v.siren || 0;
+      for (const [i, a] of [[0, 0.5 + renk / 2], [1, 0.5 - renk / 2]]) { g.globalAlpha = K.clamp(this.gerGuc * a, 0, 1); if (g.globalAlpha > 0.02) g.drawImage(this.gerIsik[i], x - en / 2, y - boy / 2, en, boy); }
       g.globalAlpha = 1;
     }
 

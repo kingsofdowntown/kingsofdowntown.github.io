@@ -16,19 +16,36 @@
   }
 
   // ---------- Pist ----------
+  // Uçtaki meydanda sağdan girip sola dönen yarım çember: karşı duvara dayanmadan geri dönülür
+  const YAY = [[-400, 12], [-290, 45], [-190, 90], [-100, 110], [-20, 80], [10, 0], [-20, -80], [-100, -110], [-190, -90], [-290, -45], [-400, -12]];
+  function donus(path, yol) {
+    const e = yol[0], o = yol[1], n = hyp(e.x - o.x, e.y - o.y) || 1, x = (e.x - o.x) / n, y = (e.y - o.y) / n;
+    path.pop(); YAY.forEach(([u, v], i) => path.push({ x: e.x + x * u - y * v, y: e.y + y * u + x * v, pay: 60, uc: !i }));
+  }
+
   // Takımın baştan sona izleyeceği orta çizgi ve her kontrol noktasının çizgideki yeri
   function makePath(map, team) {
-    const legs = map.mode === 'yuzyuze' ? C.F2F_LEGS : 1, path = [], line = map.line.slice();
-    // Her çatalda kolunu seçer: üçte biri hızlı ama dar olana girer
-    for (const f of (map.forks || []).slice().reverse()) if (Math.random() < 0.35) line.splice(f.from, f.n, ...f.quick);
-    for (let l = 0, f = !team; l < legs; l++, f = !f) for (const q of f ? line : line.slice().reverse()) {
-      const o = path[path.length - 1];
-      if (!o || o.x !== q.x || o.y !== q.y) path.push(q);
+    const f2f = map.mode === 'yuzyuze', legs = f2f ? C.F2F_LEGS : 1, path = [], cizgi = sol => {
+      // Her çatalda kolunu seçer: üçte biri hızlı ama dar olana girer. Yüz Yüze'de kendi sağına girer, arada şaşırır
+      const line = map.line.slice();
+      for (const f of (map.forks || []).slice().reverse()) if (f2f ? (Math.random() < 0.12) !== sol : Math.random() < 0.35) line.splice(f.from, f.n, ...f.quick);
+      return line;
+    };
+    let line = cizgi(false);
+    for (let l = 0, f = !team; l < legs; l++, f = !f) {
+      if (f2f) line = cizgi(!f);
+      const yol = f ? line : line.slice().reverse();
+      if (l) donus(path, yol);   // yalnız Yüz Yüze'de birden çok geçiş var
+      for (const q of l ? yol.slice(1) : yol) {
+        const o = path[path.length - 1];
+        if (!o || o.x !== q.x || o.y !== q.y) path.push(q);
+      }
     }
     const a = path[path.length - 2], b = path[path.length - 1], n = hyp(b.x - a.x, b.y - a.y) || 1;
     path.push({ x: b.x + (b.x - a.x) / n * 300, y: b.y + (b.y - a.y) / n * 300 });
     let j = 0;
-    path.at = map.routes[team].map(c => {
+    path.at = map.routes[team].map((c, i, l) => {
+      if (f2f && i && i < l.length - 1 && c.cizgi) return j = path.findIndex((q, k) => k > j && q.uc);
       for (; j < path.length - 1; j++) {
         const p = path[j], q = path[j + 1], u = hyp(c.x - p.x, c.y - p.y), w = hyp(c.x - q.x, c.y - q.y);
         if (u < 1 || (u + w - hyp(q.x - p.x, q.y - p.y) < 0.01 && w > 1)) return j;
@@ -38,15 +55,55 @@
     return path;
   }
 
+  // Yüz Yüze: önündekileri yol boyunca yerleştirir, aralarından en rahat geçilen şeridi seçer.
+  // Karşıdan gelenle kimin hangi yanda olduğuna bakılır: iki sürücü de aynı kararı verir, birbirine doğru kaçmaz
+  function yanGec(game, p, ai, P, seg, tt, speed, q, istek, things) {
+    const c = p.car, X = P[seg + 1].x - P[seg].x, Y = P[seg + 1].y - P[seg].y, L = hyp(X, Y) || 1, bakis = Math.max(420, speed * 1.9);
+    // Noktanın yol boyunca uzaklığı (s) ve çizgiye göre yanı (t)
+    const yeri = (x, y) => {
+      let s0 = -tt * L, iyi = null, d = 170 * 170;
+      for (let k = seg; k < P.length - 1 && s0 < bakis; k++) {
+        const dx = P[k + 1].x - P[k].x, dy = P[k + 1].y - P[k].y, l = hyp(dx, dy) || 1, u = clamp(((x - P[k].x) * dx + (y - P[k].y) * dy) / (l * l), 0, 1), e = (P[k].x + dx * u - x) ** 2 + (P[k].y + dy * u - y) ** 2;
+        if (e < d) { d = e; iyi = { s: s0 + l * u, t: ((x - P[k].x) * -dy + (y - P[k].y) * dx) / l, ux: dx / l, uy: dy / l }; }
+        s0 += l;
+      }
+      return iyi;
+    };
+    const ben = ((c.x - P[seg].x) * -Y + (c.y - P[seg].y) * X) / L, cesur = ai.cesur === undefined ? ai.cesur = Math.random() : ai.cesur, tehlike = [], yan = ai.yan || (ai.yan = new Map());
+    for (const o of things) { const e = yeri(o.x, o.y); if (e && e.s > -10) tehlike.push({ t: e.t, en: o.r + 26, g: clamp(1.3 - e.s / 500, 0.3, 1) * 3 }); }
+    for (const e of game.players.values()) if (e !== p && e.car && !e.car.fall && !e.car.done && !e.car.ghost) {
+      const o = e.car; if (hyp(o.x - c.x, o.y - c.y) > bakis) { yan.delete(e.id); continue; }
+      const y = yeri(o.x, o.y); if (!y || y.s < 12) { yan.delete(e.id); continue; }
+      const ileri = o.vx * y.ux + o.vy * y.uy, kapanma = speed - ileri, sure = y.s / Math.max(kapanma, 40);
+      if (kapanma < 15 || sure > 2) continue;
+      const kay = clamp((o.vy * y.ux - o.vx * y.uy) * Math.min(sure, 0.5), -40, 40), karsi = ileri < -40;
+      // Yan bir kez seçilir ve geçene kadar değişmez; ancak karşıdaki iyice kapatırsa yeniden bakılır
+      let k = 0;
+      if (karsi) { k = yan.get(e.id) || (ben - y.t > -16 ? 1 : -1); if (k * (ben - y.t) < -34) k = -k; yan.set(e.id, k); }
+      tehlike.push({ t: y.t + kay, en: karsi ? 26 + cesur * 14 : 26, g: karsi ? clamp(2.4 - sure, 0.4, 2) * 2 : 0.8, k });
+    }
+    let iyi = clamp(istek, -q.pay, q.pay), en = 1e9;
+    if (!tehlike.length) return iyi;
+    for (let o = -q.pay; o <= q.pay + 0.1; o += q.pay / 9) {
+      let m = Math.abs(o - istek) * 0.008 + Math.abs(o - ben) * 0.006;
+      for (const e of tehlike) { const d = e.k ? e.k * (o - e.t) : Math.abs(o - e.t); if (d < e.en) m += e.g * Math.min(2.2, (e.en - d) / e.en); }
+      if (m < en) { en = m; iyi = o; }
+    }
+    return iyi;
+  }
+
   function race(game, p, ai) {
     const c = p.car, map = game.map, P = ai.path || (ai.path = makePath(map, c.team));
-    const from = P.at[c.cp], to = Math.max(from, P.at[Math.min(c.cp + 1, P.at.length - 1)]);
+    let from = P.at[c.cp], to = Math.max(from, P.at[Math.min(c.cp + 1, P.at.length - 1)]);
+    // Meydandaki yayın gidişi ile dönüşü yan yana: kestirme sayılmasın diye çizgide yalnız ileriye bakılır
+    if (map.mode === 'yuzyuze') { if (ai.seg >= P.at[Math.max(0, c.cp - 2)] && ai.seg <= to && c.ghost < C.GHOST_TIME - 0.1) from = ai.seg; to = Math.min(to, from + 2); }
     let best = 1e18, seg = from, tt = 0;
     for (let k = from; k <= to; k++) {
       const dx = P[k + 1].x - P[k].x, dy = P[k + 1].y - P[k].y, t = clamp(((c.x - P[k].x) * dx + (c.y - P[k].y) * dy) / (dx * dx + dy * dy || 1), 0, 1);
       const d = (c.x - P[k].x - dx * t) ** 2 + (c.y - P[k].y - dy * t) ** 2;
       if (d < best - 1) { best = d; seg = k; tt = t; }
     }
+    ai.seg = seg;
     const ahead = m => {
       let k = seg, t = tt;
       for (; k <= P.length - 2; k++, t = 0) {
@@ -55,11 +112,12 @@
         m -= l * (1 - t);
       }
       const dx = P[k + 1].x - P[k].x, dy = P[k + 1].y - P[k].y, l = hyp(dx, dy) || 1;
-      return { x: P[k].x + dx * t, y: P[k].y + dy * t, ux: dx / l, uy: dy / l, b: P[k + 1].b || 0 };
+      return { x: P[k].x + dx * t, y: P[k].y + dy * t, ux: dx / l, uy: dy / l, b: P[k + 1].b || 0, pay: Math.min(P[k].pay || 90, P[k + 1].pay || 90) };
     };
     const speed = hyp(c.vx, c.vy), q = ahead(80 + speed * 0.2);
+    const f2f = map.mode === 'yuzyuze';
     // Karşılıklı yarışta herkes kendi sağından gider, parkurda herkesin şeridi başka
-    let off = map.mode === 'yuzyuze' ? 34 + ai.lane * 12 : ai.lane * 24;
+    let off = f2f ? 21 + ai.lane * 12 : ai.lane * 24;
     const things = [], bolum = K.bolum(map, c);
     // Yolun kenarındaki hızlandırıcıya, kendi tarafındaysa yönelir
     for (const o of map.pads) if (Math.abs(o.k - bolum) <= 1) {
@@ -70,9 +128,9 @@
       const d = hyp(o.x - c.x, o.y - c.y);
       if (d < 560 && Math.abs(o.k - bolum) <= 1) things.push(K.circleAt(o, game.time + d / Math.max(speed, 120)));
     }
-    if (map.mode === 'yuzyuze') for (const e of game.players.values()) if (e !== p && e.car && e.car.team !== c.team && !e.car.fall) things.push({ x: e.car.x + e.car.vx * 0.3, y: e.car.y + e.car.vy * 0.3, r: 20 });
+    if (f2f) off = yanGec(game, p, ai, P, seg, tt, speed, q, off, things);
     let close = 1e9;
-    for (const o of things) {
+    if (!f2f) for (const o of things) {
       const dx = o.x - c.x, dy = o.y - c.y, s = dx * q.ux + dy * q.uy;
       if (s < 5 || s > 360 || s > close) continue;
       const t = (o.x - q.x) * -q.uy + (o.y - q.y) * q.ux, need = o.r + 34;   // engelin çizgiye göre yanı
@@ -221,6 +279,20 @@
     return a + clamp(ek, -0.7, 0.7);
   }
 
+  // Hırsız, yolunu kapatan polisin boş kalan yanından sıyrılır
+  function siyril(map, c, a, cops) {
+    const cos = Math.cos(c.a + a), sin = Math.sin(c.a + a), bak = 110 + hyp(c.vx, c.vy) * 0.8;
+    let yakin = bak, ek = 0;
+    for (const o of cops) {
+      const dx = o.x + o.vx * 0.25 - c.x, dy = o.y + o.vy * 0.25 - c.y, on = dx * cos + dy * sin, yan = dy * cos - dx * sin;
+      if (on < 15 || on > yakin || Math.abs(yan) > 62) continue;
+      let y = yan > 0 ? -1 : 1;
+      if (!open(map, c.x, c.y, o.x - sin * y * 66, o.y + cos * y * 66)) y = -y;
+      yakin = on; ek = y * Math.atan2(66 - yan * -y, Math.max(on - 20, 40));
+    }
+    return a + clamp(ek, -0.8, 0.8);
+  }
+
   function city(game, p, ai) {
     const c = p.car, map = game.map, X = map.crossings, speed = hyp(c.vx, c.vy), thief = p.id === game.runnerId;
     const run = game.players.get(game.runnerId), cops = game.cops().map(o => o.car);
@@ -239,14 +311,25 @@
       const near = { x: t.x + t.vx * lead * 0.6, y: t.y + t.vy * lead * 0.6 };
       // En yakın bir iki bot kovalar, ötekiler uzakta bekler; hepsi birden sıkıştırınca kaçış kalmıyor
       const rank = [...game.players.values()].filter(o => o !== p && o.bot && o.car && o.id !== run.id && hyp(o.car.x - t.x, o.car.y - t.y) < gap).length, far = rank >= C.BOT_HUNT[Math.min(cops.length, C.BOT_HUNT.length) - 1];
-      if (!far && gap < 1700 && open(map, c.x, c.y, near.x, near.y)) {   // görüyorsa doğrudan üstüne
+      // İş bölümü: biri arkadan kovalar, sıradaki önünü keser ve öteki sokaktan sarar
+      const hiz = hyp(t.vx, t.vy), ux = hiz > 60 ? t.vx / hiz : Math.cos(t.a), uy = hiz > 60 ? t.vy / hiz : Math.sin(t.a), onde = (c.x - t.x) * ux + (c.y - t.y) * uy;
+      const kes = far ? rank < C.BOT_HUNT[Math.min(cops.length, C.BOT_HUNT.length) - 1] + (cops.length > 4 ? 1 : 0) : rank === 1;
+      if (kes && onde > 260 && gap < 650 && open(map, c.x, c.y, t.x, t.y)) {   // yolunu kapatır: çizgisine girip ağırlaşır
         ai.node = null;
-        const a = kacin(map, c, aim(c, near.x, near.y));
+        const a = kacin(map, c, aim(c, t.x + ux * onde * 0.6, t.y + uy * onde * 0.6));
+        return [clamp(a * 2.6, -1, 1), speed > 190 ? -0.7 : speed > 150 ? 0 : 1];
+      }
+      if (!far && !(kes && onde < -220 && hiz > 150) && gap < 1700 && open(map, c.x, c.y, near.x, near.y)) {   // görüyorsa doğrudan üstüne
+        ai.node = null;
+        const yan = rank && gap > 90 ? (rank % 2 ? 46 : -46) : 0;   // ikinci ve üçüncü bot hırsızın iki yanına gelir
+        const a = kacin(map, c, aim(c, near.x - uy * yan, near.y + ux * yan));
         return [clamp(a * 2.6, -1, 1), Math.abs(a) > 1 && speed > 200 ? -0.6 : gap < 60 && speed > hyp(t.vx, t.vy) + 60 ? 0 : 1];
       }
       // Herkes aynı yerden gelmesin: bazıları hırsızın gideceği yeri keser
-      const s = far ? 0 : (1 + ai.lane) * 1.1, cut = { x: clamp(t.x + t.vx * s, 0, map.size), y: clamp(t.y + t.vy * s, 0, map.size) };
-      score = q => -street(q, cut) - (far && hyp(q.x - t.x, q.y - t.y) < C.BOT_KEEP ? 4000 : 0);
+      const s = kes ? 2.6 : far ? 0 : (1 + ai.lane) * 1.1, cut = { x: clamp(t.x + t.vx * s, 0, map.size), y: clamp(t.y + t.vy * s, 0, map.size) };
+      // Kesen bot hırsızın arkasındaki sokağa girmez, yan sokaktan öne geçer
+      const iz = q => { const x = q.x - t.x, y = q.y - t.y; return Math.abs(y * ux - x * uy) < 150 && x * ux + y * uy < 300; };
+      score = q => -street(q, cut) - (kes ? (iz(q) ? 700 : 0) : far && hyp(q.x - t.x, q.y - t.y) < C.BOT_KEEP ? 4000 : 0);
     }
     ai.lost += DT;
     if (ai.node === null || ai.lost > 5) {   // sokağa çık: en yakın, önü açık kavşak
@@ -264,7 +347,7 @@
       q = X[ai.node]; d = hyp(q.x - c.x, q.y - c.y);
     } else if (d > 170 && game.tickNo % 20 === p.id % 20) ai.next = pick(map, c, ai.node, ai.prev, score);
     const n = X[ai.next], turn = Math.abs(K.angDiff(Math.atan2(n.y - q.y, n.x - q.x), Math.atan2(q.y - c.y, q.x - c.x)));
-    const a = kacin(map, c, aim(c, q.x, q.y)), slow = turn > 0.6 ? (thief ? 145 : 165) : 520, need = Math.max(0, speed * speed - slow * slow) / (2 * C.BRAKE * 0.8);
+    const a = kacin(map, c, thief ? siyril(map, c, aim(c, q.x, q.y), cops) : aim(c, q.x, q.y)), slow = turn > 0.6 ? (thief ? 145 : 165) : 520, need = Math.max(0, speed * speed - slow * slow) / (2 * C.BRAKE * 0.8);
     let gas = d - 100 < need ? -0.8 : 1;
     if (Math.abs(a) > 0.9 && speed > 170) gas = -0.7;
     return [clamp(a * 2.6, -1, 1), gas];
@@ -282,7 +365,7 @@
       return [-ai.side, -1];
     }
     ai.slow = speed < 28 && c.z <= 0 ? ai.slow + DT : 0;
-    if (ai.slow > 1.1) { ai.slow = 0; ai.back = 0.8 + Math.random() * 0.4; ai.queue.length = 0; ai.node = null; return [0, -1]; }
+    if (ai.slow > (game.mode === 'yuzyuze' ? 0.7 : 1.1)) { ai.slow = 0; ai.back = 0.8 + Math.random() * 0.4; ai.queue.length = 0; ai.node = null; return [0, -1]; }
 
     const want = game.mode === 'sumo' ? sumo(game, p, ai) : game.mode === 'kovalama' ? city(game, p, ai) : race(game, p, ai);
     if (Math.abs(want[0]) > 0.2) ai.side = Math.sign(want[0]);

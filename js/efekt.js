@@ -185,8 +185,18 @@
     // Tepe lambası ve fren lambası parıltısı. Hırsızın hiçbir ışığı parlamaz: yeri belli olmasın
     haleler(cam, face) {
       const v = this.v; let n = 0;
-      if (!v || v.mode !== 'kovalama') return 0;
+      if (!v || v.mode !== 'kovalama' && v.mode !== 'yuzyuze') return 0;
       const koy = (x, y, z, b, c, a) => { if (a > 0.02 && n < 48) put(this.haleMesh, n++, face(x, z, y, b, b, 0), c, a); };
+      if (v.mode === 'yuzyuze') { // karşıdan gelenin farı uzaktan görünür, yanından geçerken söner
+        for (const c of v.cars) {
+          if (c.out || c.fall || c.done) continue;
+          const X = cam.position.x - c.x, Y = cam.position.z - c.y, d = Math.hypot(X, Y) || 1, cos = Math.cos(c.a), sin = Math.sin(c.a), on = (X * cos + Y * sin) / d;
+          if (on < 0.35 || d > C.KARSI_UZAK * 1.6 || d < 90) continue;
+          const guc = K.clamp((on - 0.35) / 0.35, 0, 1) * K.clamp((d - 90) / 140, 0, 1);
+          for (const s of [-1, 1]) koy(c.x + cos * 23 - sin * s * 7.5, c.y + sin * 23 + cos * s * 7.5, c.z + (c.yh || 0) + 8, K.clamp(9 + d * 0.017, 11, 46), [1, 0.95, 0.78], 0.85 * guc);
+        }
+        return n;
+      }
       for (const c of v.cars) {
         if (c.id === v.runnerId || c.out || v.tek && c.id !== v.tek) continue;
         const d = Math.hypot(c.x - cam.position.x, c.y - cam.position.z), cos = Math.cos(c.a), sin = Math.sin(c.a), t = v.siren || 0, h = c.z + (c.yh || 0);

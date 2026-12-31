@@ -263,7 +263,7 @@
         o.start(t); o.stop(t + length); this.sources++;
       } catch (e) { }
     }
-    update(v, meId, gas, cameraAngle, el) {
+    update(v, meId, gas, cameraAngle, el, izler) {
       if (!this.on || !this.ctx || document.hidden || !v || !Array.isArray(v.cars)) { if (!this.idle) this.quiet(); this.idle = true; return; }
       this.idle = false;
       this.makeLoops();
@@ -275,9 +275,11 @@
       // Polis hırsızı haritada görmez; motorunu uzaktan ve geldiği yönden duyar
       const menzil = c => polis && c.id === v.runnerId ? 2400 : 1250;
       const yuk = c => (c.yh || 0) + (c.z || 0); // alttaki ya da üstteki yoldan geçen yakın sayılmaz
-      const rivals = v.cars.filter(c => c.id !== meId && !c.out && !c.fall)
+      const rivals = v.cars.filter(c => c.id !== meId && !c.out && !c.fall && !(izler && v.mode === 'kovalama' && !v.solo && c.id === v.runnerId)) // izleyen hırsızı duymaz
         .map(c => ({ c, d: Math.hypot(dist(me, c), yuk(c) - yuk(me)), m: menzil(c) })).filter(q => q.d < q.m).sort((a, b) => a.d / a.m - b.d / b.m).slice(0, KOMSU);
       const speed = speedOf(me), yerde = !(me.z > 1 || me.vz > 1 || me.fall);
+      // Başka arabaya geçince iki arabanın farkı olay sanılmaz
+      if (meId !== this.dinle) { this.dinle = meId; this.lastSpeed = speed; this.lastVz = me.vz; this.lastZ = me.z; this.lastV = null; this.lastHit = me.hit || 0; this.lastFall = !!me.fall; this.lastDone = !!me.done; this.enCp = me.cp || 0; this.vites = me.vit || 1; }
 
       const benim = this.loops[0];
       if (benim) {

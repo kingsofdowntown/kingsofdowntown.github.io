@@ -319,7 +319,7 @@
     let isik = null;
     if (police) {
       // Beyaz kapılar, tepe lambası ayağı, ön koruma demiri
-      yan(detail, BEYAZ, s.kapi[2] + 0.15, s.kapi[1] - 0.12, 0.14, 0.99, 0.06, 6); yan(detail, BEYAZ, s.kapi[1] + 0.12, s.kapi[0] - 0.15, 0.14, 0.99, 0.06, 6);
+      if (s.kapi.length > 2) yan(detail, BEYAZ, s.kapi[2] + 0.15, s.kapi[1] - 0.12, 0.14, 0.99, 0.06, 6); yan(detail, BEYAZ, s.kapi[1] + 0.12, s.kapi[0] - 0.15, 0.14, 0.99, 0.06, 6);
       ust(detail, BEYAZ, s.cam[1] + 0.3, s.cam[2] - 0.3, 0, f.kesit(-3)[3][0], 0.05);
       isik = { x: -3, y: f.tavan + 1.1 };
       detail.push([box(isik.x, isik.y - 0.75, 0, 3.2, 0.6, 13.5), KOYU]);
