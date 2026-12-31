@@ -273,7 +273,7 @@
       const chase = v.mode === 'kovalama' && v.phase === 'oyun' && !v.solo, polis = chase && v.runnerId !== meId;
       const yon = c => { const r = K.angDiff(Math.atan2(c.y - me.y, c.x - me.x), Number.isFinite(cameraAngle) ? cameraAngle : me.a); return clamp(Math.sin(r), -1, 1) * 0.85; };
       // Polis hırsızı haritada görmez; motorunu uzaktan ve geldiği yönden duyar
-      const menzil = c => polis && c.id === v.runnerId ? 2400 : 1250;
+      const menzil = c => polis && c.id === v.runnerId ? 1000 : 1250;
       const yuk = c => (c.yh || 0) + (c.z || 0); // alttaki ya da üstteki yoldan geçen yakın sayılmaz
       const rivals = v.cars.filter(c => c.id !== meId && !c.out && !c.fall && !(izler && v.mode === 'kovalama' && !v.solo && c.id === v.runnerId)) // izleyen hırsızı duymaz
         .map(c => ({ c, d: Math.hypot(dist(me, c), yuk(c) - yuk(me)), m: menzil(c) })).filter(q => q.d < q.m).sort((a, b) => a.d / a.m - b.d / b.m).slice(0, KOMSU);

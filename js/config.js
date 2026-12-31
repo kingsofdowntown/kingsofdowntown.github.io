@@ -12,7 +12,7 @@
     TAGLINE: 'Kings of Downtown',
 
     // Ağ protokolü değişirse artır: eski sayfası açık kalan oyuncu uyarı alır.
-    PROTO: 26,
+    PROTO: 27,
     ROOM_PREFIX: 'nab-oda-v1-',
     CODE_LEN: 5,
     CODE_ALPHABET: 'ABCDEFGHJKMNPQRSTUVWXYZ23456789',
@@ -136,6 +136,13 @@
     EL_GRIP: 0.41,          // el freni: kilitli arka tekerlekte kalan tutunma
     EL_BRAKE: 62,          // el freninin yavaşlatması
     EL_SPIN: 1.4,           // el freniyle en hızlı dönüş (radyan/sn)
+    EL_TUT: 1.05,           // el freni bırakılınca iki lastiğin yana tutunması: araba burnunun yönüne çekilir
+    EL_ITIS: 1.5,           // o sırada gaza basılıysa öne çekiş (ACC katı); arabaya yeni hız katmaz
+    EL_KAYIP: 0.2,          // yana giden hızdan yiten pay
+    EL_DUMEN: 0.75,         // toparlanırken direksiyonun burnu en hızlı çevirişi (radyan/sn); hızlıyken normal viraj kadar
+    EL_ACI: 0.1,            // bu açının altında normal lastik fiziği sürer (radyan)
+    EL_ACI_EN: 2.2,         // araba bundan çok döndüyse toparlanma yok
+    EL_SURE: 1.5,           // toparlanma en çok bu kadar sürer (sn)
     POWER_SLIDE: 0.25,      // tam gazda, güçlü ve az tutunan arabada
     FRONT_PULL: 0.07,       // önden çekişte gaza basılıyken ön lastiğin kaybettiği tutunma
     SOFT_GRIP: 0.7,         // çimde ve kumda kalan tutunma
@@ -225,7 +232,7 @@
     { weight: 0.82, accel: 1.05, top: 1.00, grip: 1.08, corner: 1.01, brake: 1.06, on: 0 },
     { weight: 1.08, accel: 1.05, top: 1.015, grip: 0.96, corner: 0.97, brake: 0.94, on: 0 },
     { weight: 1.00, accel: 1.00, top: 1.00, grip: 1.00, corner: 1.00, brake: 1.00, on: 1 },
-    { weight: 1.28, accel: 0.98, top: 0.99, grip: 0.98, corner: 0.985, brake: 1.02, on: 0.5 },
+    { weight: 1.28, accel: 0.94, top: 0.97, grip: 0.98, corner: 0.98, brake: 1.02, on: 0.5 },
     { weight: 1.42, accel: 1.06, top: 0.985, grip: 0.96, corner: 0.985, brake: 0.9, on: 0 }
   ];
   K.COLORS = ['#ff4b3e', '#ffc21a', '#29c7ac', '#ff7bbd', '#9b6bff', '#ff8a1f', '#5cc2ff', '#b5e04a', '#e8e4da', '#3f6bff', '#c98a4b', '#00b86b'];

@@ -217,19 +217,25 @@ button:disabled { opacity: .5; cursor: default; }
 #sonuc.podyum #sonrasi { font-size: 16px; }
 #sonuc.podyum #puanlar em, #sonuc.podyum #puanlar small { display: none; }
 #sonuc.podyum #puanlar li { gap: 6px; }
+#sonucDugme { display: contents; }
+#sonuc.podyum #sonucDugme { display: flex; gap: 8px; }
+#sonuc.podyum #sonucDugme button { flex: 1 1 auto; width: auto; padding: 8px; }
 @media (orientation: portrait) {
   #sonuc.podyum { align-items: center; }
   #sonuc.podyum::after { content: none; }
   #sonuc.podyum .kart { width: min(100%, 460px); }
 }
-@media (max-width: 960px), (max-height: 520px) {
+@media (max-width: 960px), (max-height: 740px) {
   #sonuc.podyum #puanlar.uzun { columns: 2; column-gap: 8px; }
   #sonuc.podyum #puanlar li { break-inside: avoid; padding: 3px 7px; font-size: 14px; }
 }
-@media (max-width: 700px) and (orientation: landscape) {
-  #sonuc.podyum .kart { width: 54%; padding: 10px; gap: 4px; }
+/* Kısa ekranda on iki kişiyle düğmeler kaydırmadan görünür */
+@media (orientation: landscape) and (max-height: 520px) {
+  #sonuc.podyum { gap: 0; padding-top: calc(8px + var(--ust)); padding-bottom: calc(8px + var(--alt)); }
+  #sonuc.podyum .kart { padding: 10px; gap: 4px; }
   #sonuc.podyum #puanlar li { gap: 3px; padding: 2px 5px; font-size: 13px; }
 }
+@media (max-width: 700px) and (orientation: landscape) { #sonuc.podyum .kart { width: 54%; } }
 #sonrasi { margin: 2px 0 0; text-align: center; font: 700 20px/1.2 var(--dar); font-variant-numeric: tabular-nums; }
 #menu { z-index: 8; background: rgba(0, 0, 0, .55); }
 #menuKart { gap: 3px; border: 0; border-top: 3px solid var(--sari); }

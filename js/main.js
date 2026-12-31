@@ -783,6 +783,7 @@
     const many = [...who.values()].filter(p => p.online).length > 1;
     text('sonrasi', !podium && session.isHost && session.game.bekler ? 'Arkadaşının bağlantısı koptu, dönmesi bekleniyor' : podium || !many && !isFinal() ? left + ' sn içinde lobiye dönülüyor'
       : tour ? (isFinal() ? 'Sonuçlar ' : 'Sırada ' + (tour[0] + 1 === tour[1] ? 'final: ' : '') + (session.roster.liste && session.roster.liste[tour[0]] ? K.turAdi(session.roster.liste[tour[0]]) : 'yeni tur') + ' · ') + left + ' sn' : (session.roster.liste ? 'Sırada ' + K.turAdi(session.roster.liste[0]) : 'Sırada yine ' + K.MODES[v.mode].ad) + ' · ' + left + ' sn');
+    $('birDaha').hidden = !(podium && session.isHost && session.game.tekrar);
     if (!r) return;
     const key = v.round + ':' + v.phase;
     if (key === shownKey) return;
@@ -965,6 +966,7 @@
   for (const [id, yon] of [['izleSol', -1], ['izleSag', 1]]) $(id).onclick = () => { izleBas = yon; $(id).blur(); };
   $('izleKart').onclick = () => { if (izleyici.elle) izleyici.otomatik(); $('izleKart').blur(); };
   $('sonucMenu').onclick = () => setMenu(true);
+  $('birDaha').onclick = () => { setMenu(false); if (session && session.isHost && session.game.yeniden()) { K.Telefon.iste(); bakis.kilitle(); } };
   $('menuAc').onclick = () => setMenu(true);
   $('girisAyarlar').onclick = () => openSettings(false);
   $('menuAyarlar').onclick = () => openSettings(true);

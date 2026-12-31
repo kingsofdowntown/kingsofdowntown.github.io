@@ -37,9 +37,9 @@
     return [num(raw[0]), num(raw[1]), raw[2] === 1 || raw[2] === 2 ? raw[2] : 0];
   };
 
-  // w: dönüş hızı. done: yarışı bitirdi. out: sumoda elendi.
+  // w: dönüş hızı. sav: el freniyle savrulma, bırakınca söner. done: yarışı bitirdi. out: sumoda elendi.
   K.newCar = (x, y, a, team, veh) => ({
-    x, y, a, w: 0, vx: 0, vy: 0, z: 0, vz: 0, veh: K.cleanVeh(veh), vit: 1, kesik: 0, kor: 0,
+    x, y, a, w: 0, vx: 0, vy: 0, z: 0, vz: 0, veh: K.cleanVeh(veh), vit: 1, kesik: 0, kor: 0, sav: 0,
     fall: 0, ghost: 0, hit: 0, cp: 0, offRoute: 0, team: team || 0, done: false, out: false
   });
 
@@ -122,7 +122,7 @@
   function respawn(c, map) {
     const p = map.routes[c.team][c.cp];
     c.x = p.x; c.y = p.y; c.a = angDiff(p.a, 0);
-    c.w = c.vx = c.vy = c.z = c.vz = c.fall = c.kor = 0;
+    c.w = c.vx = c.vy = c.z = c.vz = c.fall = c.kor = c.sav = 0;
     c.ghost = C.GHOST_TIME;
     c.offRoute = 0;
   }
@@ -241,6 +241,21 @@
     const front = (0.5 - load) * (1 - (itis + C.FRONT_PULL * guc) * spec.on);
     const rear = (0.5 + load) * C.REAR * spec.grip * (el ? C.EL_GRIP : 1 - (itis + C.KES_ARKA * kes) * (1 - spec.on));
 
+    // El freni bırakılınca araba burnunun baktığı yöne çekilir. Burnu yalnız direksiyon çevirir:
+    // tutunan arka lastik onu eski gidiş yönüne geri döndürmez
+    const aci = Math.atan2(l, f), h = Math.hypot(f, l), kayar = h > 60 && Math.abs(aci) > C.EL_ACI && Math.abs(aci) < C.EL_ACI_EN;
+    c.sav = !kayar ? 0 : el ? 1 : Math.max(0, c.sav - dt / C.EL_SURE);
+    if (c.sav > 0 && !el && !(c.hit > 0)) {
+      const d = Math.min(Math.abs(l), C.EL_TUT * G * (1 + C.REAR * spec.grip) / 2 * dt), y = l - Math.sign(l) * d;
+      if (gas > 0.05) f = Math.max(f, Math.min(f0 + C.EL_ITIS * C.ACC * spec.accel * dt, Math.sqrt(Math.max(0, (h - C.EL_KAYIP * d) ** 2 - y * y))));
+      // Kaymayı büyüten yöne kırmak bir şey katmaz, ön lastik zaten sınırdadır; ters direksiyon hep işler
+      const don = steer * Math.min(C.EL_DUMEN, G / h) * (steer * aci < 0 ? clamp(1 - (Math.abs(aci) - C.EL_ACI) / 0.35, 0, 1) : 1);
+      c.w += (don - c.w) * (1 - Math.exp(-10 * dt));
+      if (!steer && Math.abs(c.w) < 0.03) c.w = 0;
+      c.vx = cos * f - sin * y; c.vy = sin * f + cos * y;
+      c.a = angDiff(c.a + c.w * dt, 0);
+      return;
+    }
     // Direksiyon açısı hızla küçülür: tekerlek, lastiğin tutabileceğinden fazla kırılmaz
     const lock = Math.min(C.LOCK, 2 * L * G / (V * V) + C.SLIP);
     // Duvara dayanınca tekerlekler gazla dönmeyi sürdürür: direksiyon arabayı duvardan çevirebilir
@@ -294,6 +309,7 @@
     const spec = K.SPECS[K.cleanVeh(c.veh)], steer = inp[0], top = vmax * spec.top * (1 + C.KORIDOR_HIZ * c.kor);
     if (air) {
       // Havada gaz ve fren işlemez, direksiyon arabayı çok az döndürür
+      c.sav = 0;
       c.w += (steer * C.AIR_TURN - c.w) * (1 - Math.exp(-2 * dt));
       if (!steer && Math.abs(c.w) < 0.02) c.w = 0;
       c.a = angDiff(c.a + c.w * dt, 0);
@@ -441,7 +457,7 @@
   // Kaçıncı geçişte: 1'den F2F_LEGS'e
   K.gecisNo = (car, map) => Math.min(C.F2F_LEGS, 1 + Math.floor(car.cp / (map.cps.length - 1)));
 
-  // Evreler: lobi -> geri (geri sayım) -> oyun -> sonuc -> geri ... -> podyum -> lobi
+  // Evreler: lobi -> geri (geri sayım) -> oyun -> sonuc -> geri ... -> podyum -> lobi ya da baştan
   K.Game = class {
     constructor() {
       this.players = new Map();
@@ -664,6 +680,9 @@
       for (const p of this.players.values()) { p.score = 0; p.runs = 0; }
       this.startRound();
     }
+    // Ödül sahnesinden aynı listeye baştan: gidecek bot ve hattı kopan sayılmaz, tek kişiyle açılmaz
+    get tekrar() { return this.phase === 'podyum' && this.online().filter(p => !p.gidecek && !p.kopuk).length > 1; }
+    yeniden() { if (!this.tekrar) return false; this.begin(); return true; }
 
     startRound() {
       for (const p of [...this.players.values()]) if (p.gidecek) this.remove(p.id);
@@ -909,7 +928,7 @@
         const c = p.car;
         if (c) cars.push([p.id, q(c.x, 10), q(c.y, 10), q(c.a, 1000), q(c.vx, 10), q(c.vy, 10),
           (c.done ? 1 : 0) | (c.out ? 2 : 0),
-          q(c.z, 10), q(c.vz, 10), q(c.fall, 1000), q(c.ghost, 100), c.cp, c.team, q(c.hit, 100), q(c.offRoute || 0, 1000), K.cleanVeh(c.veh), q(c.vit + c.kesik, 100), q(c.kor || 0, 100), q(c.w, 100)]);
+          q(c.z, 10), q(c.vz, 10), q(c.fall, 1000), q(c.ghost, 100), c.cp, c.team, q(c.hit, 100), q(c.offRoute || 0, 1000), K.cleanVeh(c.veh), q(c.vit + c.kesik, 100), q(c.kor || 0, 100), q(c.sav || 0, 1000), q(c.w, 100)]);
       }
       return {
         t: 's', n: this.tickNo, T: Math.round(this.time * 1000), rd: this.round, ph: this.phase,
@@ -942,6 +961,6 @@
     done: !!(a[6] & 1), out: !!(a[6] & 2),
     z: a[7], vz: a[8], fall: a[9], ghost: a[10], cp: a[11], team: a[12], hit: a[13], offRoute: a[14] || 0, veh: K.cleanVeh(a[15]),
     vit: Number.isFinite(a[16]) ? clamp(Math.floor(a[16]), 1, 5) : 1, kesik: Number.isFinite(a[16]) ? Math.min(C.SHIFT, a[16] - Math.floor(a[16])) : 0,
-    kor: Number.isFinite(a[17]) ? clamp(a[17], 0, 1) : 0, w: Number.isFinite(a[18]) ? clamp(a[18], -C.SPIN, C.SPIN) : 0
+    kor: Number.isFinite(a[17]) ? clamp(a[17], 0, 1) : 0, sav: Number.isFinite(a[18]) ? clamp(a[18], 0, 1) : 0, w: Number.isFinite(a[19]) ? clamp(a[19], -C.SPIN, C.SPIN) : 0
   });
 })(window.K = window.K || {});
